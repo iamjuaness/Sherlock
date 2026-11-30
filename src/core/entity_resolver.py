@@ -418,6 +418,19 @@ def consolidate_competitions(conn, sport: str = "FOOTBALL") -> int:
     return merged
 
 
+def competition_name_by_external_id(conn, external_id) -> str | None:
+    """Nombre de la liga en la DB para un unique-tournament id de SofaScore (fuente o external_id de la liga)."""
+    if external_id is None or str(external_id).strip() == "":
+        return None
+    row = conn.execute(text(
+        "SELECT c.name FROM competition_sources s JOIN competitions c ON c.id=s.competition_id "
+        "WHERE s.external_id=:e LIMIT 1"), {"e": str(external_id)}).fetchone()
+    if row is None:
+        row = conn.execute(text("SELECT name FROM competitions WHERE external_id=:e LIMIT 1"),
+                           {"e": str(external_id)}).fetchone()
+    return row[0] if row else None
+
+
 def find_competition_id(db, name: str | None, sport: str = "FOOTBALL") -> str | None:
     return _find_competition_id(db, sport, name)
 

@@ -1566,6 +1566,7 @@ async function handleExtractHistoricalData(data) {
           statisticsData,
           null,
           tournamentName,
+          tournamentId,
         );
 
         const res = await fetch(`${baseUrl}/api/v1/result`, {
@@ -1664,14 +1665,19 @@ function buildHistoricalPayload(
   statisticsData,
   incidentsData,
   tournamentName,
+  tournamentId,
 ) {
-  // Normalizar nombre: tomar sólo la parte antes de la primera coma
-  // p.ej. "LigaPro Serie A, Playoffs" → "LigaPro Serie A"
-  // Prioridad absoluta a uniqueTournament.name (nombre canónico de la competición)
+  // Normalizar nombre: tomar sólo la parte antes de la primera coma (sin torneo Apertura/Clausura)
+  // p.ej. "LigaPro Serie A, Playoffs" → "LigaPro Serie A"; "Liga MX, Apertura" → "Liga MX"
   const normalizedName =
-    event.tournament?.uniqueTournament?.name ||
-    (tournamentName || event.tournament?.name || "").split(",")[0].trim() ||
-    null;
+    (
+      event.tournament?.uniqueTournament?.name ||
+      tournamentName ||
+      event.tournament?.name ||
+      ""
+    )
+      .split(",")[0]
+      .trim() || null;
 
   const payload = {
     sport: "football",
@@ -1683,6 +1689,8 @@ function buildHistoricalPayload(
     season_year: event._seasonYear || null,
     season_id: event._seasonId || null,
     tournament_id: event.tournament?.id || null,
+    // unique-tournament id (= external_id de la liga en la DB); si el evento no lo trae, el de la competición extraída
+    unique_tournament_id: event.tournament?.uniqueTournament?.id || tournamentId || null,
     tournament_name: normalizedName,
     competition: normalizedName,
     stage: stageOfEvent(event),

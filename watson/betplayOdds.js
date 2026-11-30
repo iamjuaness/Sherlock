@@ -20,6 +20,18 @@ function isExcludedTeamVariant(text) {
   return EXCLUDED_VARIANT_PATTERN.test(text || "");
 }
 
+// Kambi lista partidos de e-football (FIFA/eSoccer H2H) con el mismo equipo y un alias de gamer
+// entre paréntesis: "Milan (palkan)" vs "Torino (femzzi)". Sus cuotas (≈10 goles/partido) NO
+// son las del partido real y contaminaban 1X2 y Total de goles.
+const ESPORTS_PATTERN = /e-?sport|e-?football|e-?soccer|\bfifa\b|virtual|cyber|battle|h2h gg/i;
+// Alias de gamer = paréntesis que no sea código de país ("Universidad Católica (CHI)" es real).
+const hasGamerTag = (n) =>
+  [...String(n || "").matchAll(/\(([^)]{2,})\)/g)].some((m) => !/^[A-Z]{2,3}$/.test(m[1]));
+function isEsportsEvent(ev) {
+  const ctx = `${ev.group || ""} ${ev.path ? JSON.stringify(ev.path) : ""} ${ev.sport || ""} ${ev.tournament?.name || ""}`;
+  return ESPORTS_PATTERN.test(ctx) || (hasGamerTag(ev.homeName) && hasGamerTag(ev.awayName));
+}
+
 async function fetchKambiSearch(term) {
   const url = `${KAMBI_BASE}/term/search.json?lang=es_CO&market=CO&client_id=200&channel_id=3&term=${encodeURIComponent(term)}`;
   const response = await fetch(url, {
@@ -102,6 +114,7 @@ function pickBestKambiEvent(events, homeVariants, awayVariants) {
     if (isExcludedTeamVariant(rawLabel) || isExcludedTeamVariant(groupLabel)) {
       return;
     }
+    if (isEsportsEvent(ev)) return;
 
     const label = normalizeTeamName(rawLabel);
     let score = 0;

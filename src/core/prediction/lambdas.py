@@ -582,11 +582,14 @@ def _compute_team_shots_target_lambda(
 
 
 def _compute_corners_lambda(
-    h: Any, a: Any, league: Any, general: bool = False, db: Any = None
+    h: Any, a: Any, league: Any, general: bool = False, db: Any = None,
+    data_quality_score: float | None = None,
 ) -> tuple[float, float, float, float]:
     """Retorna (h_mu, h_r, a_mu, a_r) para corners de cada equipo (Binomial Negativa)."""
-    h_mu, h_r = _compute_team_corners_lambda(h, a, league, is_home=True, general=general, db=db)
-    a_mu, a_r = _compute_team_corners_lambda(a, h, league, is_home=False, general=general, db=db)
+    h_mu, h_r = _compute_team_corners_lambda(h, a, league, is_home=True, general=general, db=db,
+        data_quality_score=data_quality_score)
+    a_mu, a_r = _compute_team_corners_lambda(a, h, league, is_home=False, general=general, db=db,
+        data_quality_score=data_quality_score)
 
     # Fallback si la suma total es demasiado baja
     if (h_mu + a_mu) < 2.0:
@@ -604,10 +607,13 @@ def _compute_corners_lambda(
 
 
 def _compute_cards_lambda(
-    h: Any, a: Any, league: Any, general: bool = False, db: Any = None
+    h: Any, a: Any, league: Any, general: bool = False, db: Any = None,
+    data_quality_score: float | None = None,
 ) -> tuple[float, float, float, float]:
-    h_mu, h_r = _compute_team_cards_lambda(h, a, league, is_home=True, general=general, db=db)
-    a_mu, a_r = _compute_team_cards_lambda(a, h, league, is_home=False, general=general, db=db)
+    h_mu, h_r = _compute_team_cards_lambda(h, a, league, is_home=True, general=general, db=db,
+        data_quality_score=data_quality_score)
+    a_mu, a_r = _compute_team_cards_lambda(a, h, league, is_home=False, general=general, db=db,
+        data_quality_score=data_quality_score)
 
     h_r = max(4.0, h_r)
     a_r = max(4.0, a_r)
@@ -621,10 +627,13 @@ def _compute_cards_lambda(
 
 
 def _compute_shots_lambda(
-    h: Any, a: Any, league: Any, general: bool = False, db: Any = None
+    h: Any, a: Any, league: Any, general: bool = False, db: Any = None,
+    data_quality_score: float | None = None,
 ) -> tuple[float, float, float, float]:
-    h_mu, h_r = _compute_team_shots_lambda(h, a, league, is_home=True, general=general, db=db)
-    a_mu, a_r = _compute_team_shots_lambda(a, h, league, is_home=False, general=general, db=db)
+    h_mu, h_r = _compute_team_shots_lambda(h, a, league, is_home=True, general=general, db=db,
+        data_quality_score=data_quality_score)
+    a_mu, a_r = _compute_team_shots_lambda(a, h, league, is_home=False, general=general, db=db,
+        data_quality_score=data_quality_score)
 
     min_total = league.avg_shots_per_game * 0.5
     if (h_mu + a_mu) < min_total:
@@ -636,13 +645,16 @@ def _compute_shots_lambda(
 
 
 def _compute_shots_target_lambda(
-    h: Any, a: Any, league: Any, general: bool = False, db: Any = None
+    h: Any, a: Any, league: Any, general: bool = False, db: Any = None,
+    data_quality_score: float | None = None,
 ) -> tuple[float, float, float, float]:
     h_mu, h_r = _compute_team_shots_target_lambda(
-        h, a, league, is_home=True, general=general, db=db
+        h, a, league, is_home=True, general=general, db=db,
+        data_quality_score=data_quality_score,
     )
     a_mu, a_r = _compute_team_shots_target_lambda(
-        a, h, league, is_home=False, general=general, db=db
+        a, h, league, is_home=False, general=general, db=db,
+        data_quality_score=data_quality_score,
     )
 
     min_total = league.avg_shots_target_per_game * 0.5
@@ -677,7 +689,9 @@ def _compute_team_fouls_lambda(
         physical_intensity *= 1.05
 
     # NUEVO: Duelos totales como proxy de contacto físico
-    duel_factor = 1.0 + (team.duels_total_per_game - 45.0) * 0.003  # 45 es referencia
+    # Sin dato (0) = neutro; antes 0 duelos restaba ~13% de faltas.
+    duels = team.duels_total_per_game or 0.0
+    duel_factor = max(0.90, min(1.10, 1.0 + (duels - 45.0) * 0.003)) if duels > 0 else 1.0
 
     # NUEVO: Posesión rival (más posesión rival = más faltas para recuperar)
     opp_possession = (

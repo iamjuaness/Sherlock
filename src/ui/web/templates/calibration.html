@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sherlock – Calibración</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/static/css/styles.css?v={{ css_version }}" />
+    <style>
+      :root { --c-card:#111721; --c-line:rgba(148,163,184,.14); --c-accent:#22d3ee; --c-pos:#34d399; --c-neg:#fb7185; --c-mut:#6b7a8e; }
+      body { background:#0a0e14; color:#e2e8f0; font-family:"Inter",sans-serif; }
+      .cal { max-width:1100px; margin:0 auto; padding:1.5rem; display:grid; gap:1.25rem; }
+      .cal h1 { font-size:1.4rem; margin:0; }
+      .card { background:var(--c-card); border-radius:12px; padding:1.25rem; box-shadow:0 0 0 1px var(--c-line); }
+      .card h2 { font-size:1rem; margin:0 0 .75rem; }
+      .row { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; }
+      .cal input[type=date] { background:#0a0e14; color:inherit; border:1px solid var(--c-line); border-radius:8px; padding:.5rem .7rem; }
+      .btn { background:var(--c-accent); color:#06222a; border:0; border-radius:8px; padding:.55rem 1rem; font-weight:600; cursor:pointer; }
+      .btn.sec { background:transparent; color:var(--c-accent); box-shadow:inset 0 0 0 1px var(--c-accent); }
+      .btn:disabled { opacity:.45; cursor:not-allowed; }
+      .mut { color:var(--c-mut); font-size:.85rem; }
+      table { width:100%; border-collapse:collapse; font-size:.88rem; }
+      th, td { text-align:left; padding:.45rem .5rem; border-bottom:1px solid var(--c-line); }
+      th { color:var(--c-mut); font-weight:500; }
+      .tag { background:rgba(52,211,153,.15); color:var(--c-pos); border-radius:6px; padding:.1rem .45rem; font-size:.75rem; }
+      pre { background:#0a0e14; border-radius:8px; padding:.75rem; max-height:300px; overflow:auto; font-size:.8rem; white-space:pre-wrap; margin:.75rem 0 0; }
+      .err { color:var(--c-neg); }
+    </style>
+  </head>
+  <body>
+    {% include '_nav.html' %}
+    <main class="cal">
+      <h1>🎯 Calibración</h1>
+
+      <section class="card">
+        <h2>Crear calibración por fecha</h2>
+        <div class="row">
+          <label for="cut">Datos hasta (inclusive)</label>
+          <input type="date" id="cut" />
+          <label class="row" style="gap:.4rem"><input type="checkbox" id="rc" checked /> Recalcular todo al terminar</label>
+          <button class="btn" id="create">Buscar parámetros y calibrar</button>
+        </div>
+        <p class="mut">Busca solo los mejores parámetros (κ, muestras mínimas, blend), entrena, promueve si mejora y recalcula. Tarda varios minutos.</p>
+      </section>
+
+      <section class="card">
+        <h2>Recalcular todo</h2>
+        <div class="row">
+          <button class="btn sec" id="recalc">Recalcular todo</button>
+          <span class="mut">Re-analiza todos los partidos con las calibraciones y reglas actuales.</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Trabajo</h2>
+        <div id="job" class="mut">Sin trabajos.</div>
+        <pre id="log" hidden></pre>
+      </section>
+
+      <section class="card">
+        <h2>Calibraciones</h2>
+        <table>
+          <thead><tr><th>Versión</th><th>Activa desde</th><th>κ</th><th>Mín. muestras</th><th>Blend</th><th>Curvas</th><th></th></tr></thead>
+          <tbody id="rows"><tr><td colspan="7" class="mut">Cargando…</td></tr></tbody>
+        </table>
+      </section>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? "—").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+      let timer = null;
+
+      async function api(url, opts) {
+        const r = await fetch(url, opts);
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.detail || r.statusText);
+        return j;
+      }
+
+      async function loadList() {
+        const d = await api("/api/v1/calibration/list");
+        $("rows").innerHTML = d.calibrations.map((c) =>
+          `<tr><td>${esc(c.version)}</td><td>${esc((c.activated_at || "").slice(0, 10))}</td><td>${esc(c.prior_strength)}</td>` +
+          `<td>${esc(c.min_samples)}</td><td>${esc(c.blend)}</td><td>${esc(c.curves)}</td>` +
+          `<td>${c.is_active ? '<span class="tag">activa</span> ' : ""}` +
+          `<button class="btn sec" data-del="${esc(c.version)}">Eliminar</button></td></tr>`
+        ).join("") || '<tr><td colspan="7" class="mut">Sin calibraciones.</td></tr>';
+      }
+
+      function setBusy(b) { ["create", "recalc"].forEach((i) => ($(i).disabled = b)); }
+
+      function render(j) {
+        const t = j.result?.training;
+        let h = `<b>${j.kind === "create" ? "Calibración " + esc(j.params.until_date) : "Recalcular todo"}</b> — ${esc(j.status)}`;
+        if (t) h += `<br>κ=${esc(t.prior_strength)} · mín=${esc(t.min_samples)} · blend=${esc(t.blend)} · muestras=${esc(t.n_samples)} · ${t.promoted ? "promovida" : "no promovida"}`;
+        if (j.error) h += `<br><span class="err">${esc(j.error)}</span>`;
+        $("job").innerHTML = h;
+        $("log").hidden = false;
+        $("log").textContent = j.log.join("\n");
+      }
+
+      async function poll() {
+        const jobs = await api("/api/v1/calibration/jobs");
+        if (!jobs.length) return;
+        render(jobs[0]);
+        const running = jobs[0].status === "running";
+        setBusy(running);
+        if (!running && timer) { clearInterval(timer); timer = null; loadList(); }
+        if (running && !timer) timer = setInterval(poll, 3000);
+      }
+
+      async function start(url, body) {
+        try {
+          await api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+          poll();
+        } catch (e) { alert(e.message); }
+      }
+
+      $("create").onclick = () => {
+        if (!$("cut").value) return alert("Elige una fecha.");
+        start("/api/v1/calibration/create", { until_date: $("cut").value, recalc: $("rc").checked });
+      };
+      $("recalc").onclick = () => confirm("¿Recalcular todos los análisis?") && start("/api/v1/calibration/recalculate");
+      $("rows").onclick = async (e) => {
+        const v = e.target.dataset?.del;
+        if (!v || !confirm(`¿Eliminar la calibración ${v}? Los picks no cambian hasta recalcular.`)) return;
+        try { await api("/api/v1/calibration/" + encodeURIComponent(v), { method: "DELETE" }); loadList(); }
+        catch (err) { alert(err.message); }
+      };
+      $("cut").max = new Date().toISOString().slice(0, 10);
+
+      loadList();
+      poll();
+    </script>
+  </body>
+</html>

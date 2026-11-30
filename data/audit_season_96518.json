@@ -1,0 +1,19 @@
+{
+  "season_id": 96518,
+  "competition": "UEFA Champions League",
+  "total_sofascore": 162,
+  "total_db": 170,
+  "total_sofascore_all": 162,
+  "db_with_result": 163,
+  "db_without_result": 7,
+  "pending_not_due": null,
+  "missing_in_db": [
+    16938933,
+    16938980
+  ],
+  "extra_in_db": [
+    "Liverpool-Atl. Madrid",
+    "16938896",
+    "16938963"
+  ]
+}

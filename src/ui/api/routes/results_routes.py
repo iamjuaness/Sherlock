@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_, and_
 from src.core.database import get_db
 from src.core.domain import Sport, AnalysisHistory
+from src.core.entity_resolver import competition_name_by_external_id, split_stage
 
 from src.ui.api.shared import (
     _check_payload_has_odds,
@@ -17,6 +18,7 @@ from src.ui.api.shared import (
     _extract_competition,
     _invalidate_stats_cache,
     _is_pick_hit,
+    is_league_profitable,
 )
 from fastapi import APIRouter
 
@@ -100,7 +102,7 @@ async def push_result(payload: dict, db: Session = Depends(get_db)) -> dict:
                 match_date_val = None
                 if payload.get("start_timestamp"):
                     try:
-                        match_date_val = datetime.utcfromtimestamp(payload["start_timestamp"])
+                        match_date_val = datetime.fromtimestamp(payload["start_timestamp"])
                     except Exception:
                         pass
                 if not match_date_val and payload.get("match_date"):
@@ -422,9 +424,12 @@ async def push_result(payload: dict, db: Session = Depends(get_db)) -> dict:
     # ── Si llegamos aca, NO se encontro en toda la BD: crear nuevo registro ──
     try:
         sport_enum = Sport(sport)
-        competition_name = (
+        # Nombre canónico de la DB por unique-tournament id (Liga MX, Apertura -> Liga MX)
+        competition_name = competition_name_by_external_id(
+            db, payload.get("unique_tournament_id")
+        ) or split_stage(
             payload.get("tournament.name") or payload.get("competition") or "Desconocida"
-        )
+        )[0]
         match_title = f"{home_name} vs {away_name}"
 
         # Reconstruct cleanup payload for storage
@@ -448,7 +453,7 @@ async def push_result(payload: dict, db: Session = Depends(get_db)) -> dict:
         match_date_val = None
         if payload.get("start_timestamp"):
             try:
-                match_date_val = datetime.utcfromtimestamp(payload["start_timestamp"])
+                match_date_val = datetime.fromtimestamp(payload["start_timestamp"])
             except Exception as _e:
                 import logging as _logging
 
@@ -532,7 +537,8 @@ async def push_result(payload: dict, db: Session = Depends(get_db)) -> dict:
             has_odds=_check_payload_has_odds(cleaned_payload),
             needs_recalc=True,
             has_real_stats=True,
-            count_in_profitability=False,
+            count_in_profitability=bool(_extract_competition(cleaned_payload))
+            and is_league_profitable(_extract_competition(cleaned_payload)),
             competition=_extract_competition(cleaned_payload),
             bookmaker=_extract_bookmaker(cleaned_payload),
             final_score_home=payload.get("final_score_home"),

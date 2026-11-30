@@ -5,6 +5,7 @@ from typing import Any
 
 from datetime import datetime
 from typing import Optional
+from src.ui.api.odds_consistency import drop_inconsistent_line_markets
 import json
 import asyncio
 from fastapi.responses import StreamingResponse
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from sqlalchemy import or_
 from src.core.domain import Sport, AnalysisHistory
+from src.core.season_starts import request_season_starts_refresh
 from src.core.entity_resolver import competition_filter
 from src.ui.api.schemas import (
     AnalysisHistoryOut,
@@ -146,6 +148,7 @@ def _invalidate_stats_cache() -> None:
     """Clear all cached stats — called after any AnalysisHistory write."""
     with _stats_cache_lock:
         _stats_cache.clear()
+    request_season_starts_refresh()
 
 
 _SEASON_STARTS_PATH = os.path.join(
@@ -224,6 +227,33 @@ def get_season_start(
         return datetime(year, month, day)
 
 
+def get_season_start_db(db: Session, competition: str, season: str | None) -> datetime | None:
+    """start_date de la temporada en la tabla season_starts (la más temprana de sus partes/mitades)."""
+    import re
+    from src.core.domain import SeasonStart
+    from src.core.entity_resolver import find_competition_id
+
+    if not season:
+        return None
+    cid = find_competition_id(db, competition)
+    if not cid:
+        return None
+    s = re.sub(r"^(\d{2})/(\d{2})$", lambda m: f"20{m.group(1)}/20{m.group(2)}", str(season).strip())
+    years = re.findall(r"\d{4}", s)
+    if not years:
+        return None
+    y = years[0]
+    keys = {s, y, f"{y}/{int(y) + 1}"}
+    dates = [
+        r[0]
+        for r in db.query(SeasonStart.start_date)
+        .filter(SeasonStart.competition_id == cid, SeasonStart.season_key.in_(keys))
+        .all()
+        if r[0] is not None
+    ]
+    return min(dates) if dates else None
+
+
 def _compute_league_season_corners(
     competition: str,
     season: str | None = None,
@@ -264,7 +294,9 @@ def _compute_league_season_corners(
         corner_totals: list[float] = []
 
         # Obtener la fecha real de inicio de la temporada
-        season_start_dt = get_season_start(competition, season, tournament_id)
+        season_start_dt = get_season_start_db(s, competition, season) or get_season_start(
+            competition, season, tournament_id
+        )
 
         if years:
             target_year = years[-1]
@@ -447,6 +479,7 @@ def _merge_best_odds(sources: dict) -> dict:
     """
     if not sources:
         return {"odds_update": {}, "bookmaker_map": {}}
+    sources = drop_inconsistent_line_markets(sources)
 
     simple_field_variants = {
         "home": ["home"],

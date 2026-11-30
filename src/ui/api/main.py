@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 from src.core.database import get_db, init_db
+from src.core.season_starts import request_season_starts_refresh
 from fastapi.staticfiles import StaticFiles
 from fastapi import Request
 import os
@@ -25,6 +26,7 @@ from src.ui.api.routes import (
     audit_routes,
     pick_rules_routes,
     ml_routes,
+    calibration_routes,
 )
 
 """FastAPI application – Sherlock REST API."""
@@ -33,6 +35,7 @@ from src.ui.api.routes import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    request_season_starts_refresh()
     yield
 
 
@@ -110,3 +113,4 @@ app.include_router(leagues_routes.router)
 app.include_router(audit_routes.router)
 app.include_router(pick_rules_routes.router)
 app.include_router(ml_routes.router)
+app.include_router(calibration_routes.router)

@@ -2,6 +2,7 @@
 
 First run (no golden file) writes tests/golden/compare_football_golden.json.
 Later runs compare against it. Uses in-memory SQLite, never data/sherlock.db.
+Calibration, governance, blacklist and pick rules are pinned: users edit them from the UI.
 """
 
 from __future__ import annotations
@@ -15,6 +16,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from src.core.database import Base
+from src.core.pick_rules_engine import DEFAULT_CORRELATION_RULES
+from src.ui.api import compare as C
 from src.ui.api.compare_service import compare_football
 from src.ui.api.compare_models import (
     FootballCompareRequest,
@@ -78,6 +81,21 @@ def _build_request() -> FootballCompareRequest:
         league_stats=league,
         odds=odds,
     )
+
+
+@pytest.fixture(autouse=True)
+def _pinned_user_data(monkeypatch, tmp_path):
+    monkeypatch.delenv("SHERLOCK_CALIBRATION_PATH", raising=False)
+    monkeypatch.setattr(C, "CALIBRATION_ARTIFACT_PATH", str(tmp_path / "active.json"))
+    monkeypatch.setattr(C, "GOVERNANCE_PATH", str(tmp_path / "governance.json"))
+    monkeypatch.setattr(C, "is_market_blacklisted_for_league", lambda *a, **k: False)
+    monkeypatch.setattr(C, "get_market_stake_modifier_for_league", lambda *a, **k: 1.0)
+    monkeypatch.setattr(C, "load_pick_rules_data", lambda *a, **k: ([], dict(DEFAULT_CORRELATION_RULES)))
+    C.reset_calibrator_cache()
+    C.reset_governance_cache()
+    yield
+    C.reset_calibrator_cache()
+    C.reset_governance_cache()
 
 
 def _run() -> dict:

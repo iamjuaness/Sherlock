@@ -2,9 +2,8 @@
 Tests del cableado de la calibración en compare.py.
 
 Contrato:
-  - Sin artefacto -> identidad + recorte heurístico 0.82 (comportamiento previo).
-  - Con artefacto -> la curva jerárquica manda y el 0.82 NO se aplica (no se
-    castiga dos veces el mismo sesgo de sobreconfianza).
+  - Sin artefacto -> identidad, sin recortes heurísticos.
+  - Con artefacto -> la curva jerárquica manda, sin ningún recorte adicional.
   - Artefacto corrupto o versión incompatible -> identidad, sin excepción.
   - El artefacto se recarga cuando cambia en disco.
 """
@@ -53,15 +52,10 @@ def test_no_artifact_means_identity():
         assert C.apply_calibration(p, 2.0, "goals") == pytest.approx(p, abs=1e-3)
 
 
-def test_no_artifact_keeps_legacy_082_shrink():
-    """Con edge >= 20 puntos y sin curva, se conserva el recorte antiguo."""
-    v = C._value_indicator("over_2.5_goals", 2.0, 85.0)   # implied 50%, edge 35
-    assert v.calibrated_prob == pytest.approx(85.0 * 0.82, abs=0.6)
-
-
-def test_no_artifact_small_edge_is_untouched():
-    v = C._value_indicator("over_2.5_goals", 2.0, 55.0)   # edge 5 -> sin recorte
-    assert v.calibrated_prob == pytest.approx(55.0, abs=0.6)
+@pytest.mark.parametrize("prob", [55.0, 85.0])   # edge 5 y 35 sobre implícita 50%
+def test_no_artifact_leaves_probability_untouched(prob):
+    v = C._value_indicator("over_2.5_goals", 2.0, prob)
+    assert v.calibrated_prob == pytest.approx(prob, abs=0.6)
 
 
 # ─────────────────── con artefacto = la curva manda ───────────────────────

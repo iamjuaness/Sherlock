@@ -47,7 +47,7 @@ def main() -> int:
         if args.no_recalc:
             return
         t = time.perf_counter()
-        r = client.post("/api/v1/analysis/recalculate-all?use_general_stats=false&parallel=true", timeout=None)
+        r = client.post("/api/v1/analysis/recalculate-all?parallel=true", timeout=None)
         print(f"[{label}] recalculate-all HTTP {r.status_code} en {time.perf_counter() - t:.0f}s {r.json()}", flush=True)
         if r.status_code != 200:
             raise SystemExit(1)

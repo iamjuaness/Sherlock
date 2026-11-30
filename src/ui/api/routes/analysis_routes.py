@@ -1503,9 +1503,54 @@ def get_recalculate_count(threshold_date: str | None = Query(None), db: Session 
     }
 
 
+_RECALC_SETTINGS_PATH = os.path.join(_API_DIR, "..", "..", "..", "data", "recalc_settings.json")
+
+
+def _resolve_use_general_stats(value: bool | None, path: str = _RECALC_SETTINGS_PATH) -> bool:
+    """Explícito se guarda; omitido reutiliza el último, para que todos los botones y scripts calculen igual."""
+    saved = None
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            saved = bool(json.load(f)["use_general_stats"])
+    if value is None:
+        return bool(saved)
+    if value != saved:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"use_general_stats": value}, f)
+    return value
+
+
+def _disable_blocked_picks(history) -> None:
+    """Sin cuotas no se regeneran los picks: apaga los que tienen un bloqueo y siguen marcados como jugables."""
+    from src.domain.eligibility import record_hard_block
+
+    if not history.picks_calculados:
+        return
+    picks = json.loads(str(history.picks_calculados))
+    changed = False
+    for pick in picks:
+        # "blacklisted" sin su flag es una blacklist ya levantada: no se revive
+        blocks = [
+            r for r in pick.get("eligibility_hard_blocks") or []
+            if r != "blacklisted" or pick.get("is_blacklisted")
+        ]
+        if blocks and any(pick.get(k) for k in ("is_publishable", "is_value", "is_underdog")):
+            pick["eligibility_hard_blocks"] = blocks
+            record_hard_block(pick)
+            changed = True
+    if not changed:
+        return
+    history.picks_calculados = json.dumps(picks)
+    if history.compare_response_snapshot:
+        snap = json.loads(str(history.compare_response_snapshot))
+        if isinstance(snap, dict) and "values" in snap:
+            snap["values"] = picks
+            history.compare_response_snapshot = json.dumps(snap)
+
+
 @router.post("/api/v1/analysis/recalculate-all", tags=["Analysis History"])
 async def recalculate_all_accuracy(
-    use_general_stats: bool = Query(False),
+    use_general_stats: bool | None = Query(None),
     threshold_date: str | None = Query(None),
     parallel: bool = Query(True),
     db: Session = Depends(get_db),
@@ -1518,6 +1563,8 @@ async def recalculate_all_accuracy(
     3. Si hay resultados finales, recalcula el acierto (accuracy_percentage).
     """
     import time
+
+    use_general_stats = _resolve_use_general_stats(use_general_stats)
 
     threshold_dt = None
     if threshold_date:
@@ -1571,7 +1618,6 @@ async def recalculate_all_accuracy(
     updated_accuracy_count = 0
 
     from sqlalchemy import text as _sql_text
-    from src.core.compressed_text import unpack as _unpack_text
 
     _q_hist_batch = _sql_text("""
         SELECT id, match_title, match_date, competition,
@@ -1587,68 +1633,25 @@ async def recalculate_all_accuracy(
     """)
     shared_historical_records = [dict(r) for r in db.execute(_q_hist_batch).mappings().all()]
 
-    # ── OPTIMIZACIÓN: Precomputar estadísticas históricas por liga en una sola pasada en memoria ──
-    # Evita que cada partido individual en paralelo o secuencial ejecute SELECTs adicionales a la BD
     def _compute_shared_league_stats() -> dict[str, dict]:
-        """Estadísticas por liga en una pasada; en modo paralelo corre mientras los workers arrancan."""
+        """Partidos por liga. No usa aciertos ni profit de los picks guardados: hacerlo
+        volvía cada recálculo dependiente del anterior (y usaba partidos futuros)."""
         shared_league_stats: dict[str, dict] = {}
         try:
-            from src.ui.api.shared import _check_pick_success, _calculate_pick_profit, _is_pick_hit
-
-            _q_leagues_batch = _sql_text("""
-                SELECT competition, picks_calculados,
-                       final_score_home, final_score_away,
-                       final_corners_home, final_corners_away,
-                       final_yellow_cards_home, final_yellow_cards_away,
-                       final_shots_home, final_shots_away,
-                       final_shots_on_target_home, final_shots_on_target_away,
-                       final_fouls_home, final_fouls_away
-                FROM analysis_history
-                WHERE picks_calculados IS NOT NULL AND competition IS NOT NULL AND sport = 'FOOTBALL'
-            """)
-            league_batch_rows = db.execute(_q_leagues_batch).mappings().all()
-            for l_row in league_batch_rows:
-                comp_name = (l_row.get("competition") or "").strip().lower()
+            rows = db.execute(
+                _sql_text("""
+                    SELECT competition, COUNT(*)
+                    FROM analysis_history
+                    WHERE picks_calculados IS NOT NULL AND competition IS NOT NULL AND sport = 'FOOTBALL'
+                    GROUP BY competition
+                """)
+            ).all()
+            for competition, matches in rows:
+                comp_name = competition.strip().lower()
                 if not comp_name or comp_name in ("desconocida", "general"):
                     continue
-                if comp_name not in shared_league_stats:
-                    shared_league_stats[comp_name] = {
-                        "historical_matches": 0,
-                        "historical_picks": 0,
-                        "historical_hits": 0,
-                        "historical_profit": 0.0,
-                    }
-                l_entry = shared_league_stats[comp_name]
-                l_entry["historical_matches"] += 1
-
-                has_res = (
-                    l_row.get("final_score_home") is not None
-                    and l_row.get("final_score_away") is not None
-                )
-                res_d = dict(l_row) if has_res else None
-
-                p_raw = _unpack_text(l_row.get("picks_calculados"))
-                if p_raw:
-                    try:
-                        p_list = json.loads(p_raw) if isinstance(p_raw, str) else p_raw
-                        if isinstance(p_list, list):
-                            for pk in p_list:
-                                if not isinstance(pk, dict):
-                                    continue
-                                stk = float(pk.get("stake", pk.get("stake_units", 0)) or 0)
-                                if stk <= 0:
-                                    continue
-                                l_entry["historical_picks"] += 1
-                                if has_res and res_d:
-                                    outcome = _check_pick_success(pk, res_d)
-                                    if _is_pick_hit(outcome):
-                                        l_entry["historical_hits"] += 1
-                                    odds_val = float(pk.get("odds", 1.0) or 1.0)
-                                    l_entry["historical_profit"] += _calculate_pick_profit(
-                                        outcome, odds_val
-                                    )
-                    except Exception:
-                        pass
+                entry = shared_league_stats.setdefault(comp_name, {"historical_matches": 0})
+                entry["historical_matches"] += matches
         except Exception as ex_ls:
             print(f"Advertencia optimizando league stats batch: {ex_ls}", flush=True)
         return shared_league_stats
@@ -1750,6 +1753,7 @@ async def recalculate_all_accuracy(
                 continue
             if res.get("has_odds") is False:
                 history.has_odds = False
+                _disable_blocked_picks(history)
                 continue
             if res.get("skipped"):
                 continue
@@ -1823,6 +1827,7 @@ async def recalculate_all_accuracy(
 
             if not _check_payload_has_odds(history.payload):
                 history.has_odds = False
+                _disable_blocked_picks(history)
                 continue
 
             t0 = time.perf_counter()
@@ -1978,6 +1983,7 @@ def apply_blacklist(db: Session = Depends(get_db)):
         _frontend_style_strategic_score,
     )
     from src.ui.api.compare_models import ValueIndicator
+    from src.domain.eligibility import is_hard_blocked, record_hard_block
     import json
 
     history_list = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados != None).all()
@@ -1990,8 +1996,9 @@ def apply_blacklist(db: Session = Depends(get_db)):
                 continue
 
             # Obtener el nombre de la liga/competencia desde el payload
-            league_name = None
-            if history.payload:
+            # La columna es el nombre canónico que ve la UI al crear la regla; el payload es solo respaldo.
+            league_name = history.competition
+            if not league_name and history.payload:
                 try:
                     p_data = json.loads(str(history.payload))
                     league_name = p_data.get("competition")
@@ -2027,6 +2034,9 @@ def apply_blacklist(db: Session = Depends(get_db)):
                         pick["strategic_score"] = -1
                         pick["is_underdog"] = False
                     else:
+                        pick["eligibility_hard_blocks"] = [
+                            r for r in pick.get("eligibility_hard_blocks") or [] if r != "blacklisted"
+                        ]
                         v = ValueIndicator(
                             selection=sel,
                             odds=pick.get("odds"),
@@ -2054,6 +2064,8 @@ def apply_blacklist(db: Session = Depends(get_db)):
                         pick["display_score"] = _calculate_display_score(v)
                         pick["is_underdog"] = is_underdog_pick(v)
                         pick["strategic_score"] = _frontend_style_strategic_score(v)
+                        if is_hard_blocked(pick):  # quedan otros bloqueos: no vuelve a ser jugable
+                            record_hard_block(pick)
 
                 # Aplicar o revertir stake_modifier de la liga en picks no blacklisted
                 if not pick.get("is_blacklisted"):
@@ -2129,7 +2141,8 @@ def apply_blacklist(db: Session = Depends(get_db)):
 
                 updated_count += 1
         except Exception as e:
-            traceback.print_exc(f"Error actualizando blacklist para {history.id}: {e}")
+            print(f"Error actualizando blacklist para {history.id}: {e}")
+            traceback.print_exc()
 
     if updated_count > 0:
         db.commit()

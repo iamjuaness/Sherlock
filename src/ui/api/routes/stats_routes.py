@@ -129,7 +129,7 @@ def get_leagues_stats(
         elif (
             "doble oportunidad" in lower_sel
             or "double chance" in lower_sel
-            or re.search(r"\b(1x|x2|12)\b", lower_sel)
+            or re.search(r"(?<![\w.])(1x|x2|12)(?![\w.])", lower_sel)
         ):
             category = "Doble Oportunidad"
 

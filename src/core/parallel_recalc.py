@@ -20,6 +20,7 @@ from src.core.compressed_text import pack
 from src.core.domain import Sport
 from src.core.pick_rules_engine import evaluate_pick_rules, StatSource
 from src.ui.api.compare_service import compare_football
+from src.ui.api.odds_consistency import drop_inconsistent_line_markets
 from src.ui.api.compare_models import FootballCompareRequest, CompareResponse
 from src.core.prediction.score_matrix import split_asian_line
 
@@ -94,6 +95,7 @@ def _check_payload_has_odds(payload: dict | str | None) -> bool:
 def _merge_best_odds(sources: dict) -> dict:
     if not sources:
         return {"odds_update": {}, "bookmaker_map": {}}
+    sources = drop_inconsistent_line_markets(sources)
 
     simple_field_variants = {
         "home": ["home"],

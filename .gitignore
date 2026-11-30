@@ -23,6 +23,8 @@ data/manual/*
 !data/processed/.gitkeep
 !data/manual/.gitkeep
 
+graphify-out/
+
 # IDE
 .vscode/
 .idea/

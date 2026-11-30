@@ -24,7 +24,7 @@ def test_compute_league_season_corners_primera_a_real_db():
     """
     avg = _compute_league_season_corners("Primera A", "2026")
     assert avg is not None
-    assert round(avg, 2) == 9.05
+    assert avg == pytest.approx(9.13, abs=0.05)
 
 
 def test_compute_league_season_corners_custom_session():
@@ -55,7 +55,11 @@ def test_compute_league_season_corners_custom_session():
     mock_chain.limit.return_value = mock_chain
     mock_chain.all.return_value = rows
 
-    computed = _compute_league_season_corners("Primera A", "2026", db_session=mock_session)
+    from unittest.mock import patch
+
+    # Inicio de temporada fijado: la query simulada no devuelve fechas de season_starts
+    with patch("src.ui.api.shared.get_season_start_db", return_value=_dt(2026, 1, 1)):
+        computed = _compute_league_season_corners("Primera A", "2026", db_session=mock_session)
     assert computed == 8.99
 
 
@@ -86,7 +90,7 @@ def test_push_prefill_calculates_and_sets_corners():
     from src.ui.api.routes.prefill_routes import prefill_store
     assert prefill_store is not None
     assert "league_stats" in prefill_store
-    assert prefill_store["league_stats"]["avg_corners_per_game"] == 9.05
+    assert prefill_store["league_stats"]["avg_corners_per_game"] == pytest.approx(9.13, abs=0.05)
 
 
 def test_prefill_api_endpoint(client):
@@ -112,4 +116,4 @@ def test_prefill_api_endpoint(client):
     data = get_resp.json()
     assert data["pending"] is True
     # avg_corners_per_game debe haber sido enriquecido para que el frontend lo cargue en fb-league-corners
-    assert data["payload"]["league_stats"]["avg_corners_per_game"] == 9.05
+    assert data["payload"]["league_stats"]["avg_corners_per_game"] == pytest.approx(9.13, abs=0.05)

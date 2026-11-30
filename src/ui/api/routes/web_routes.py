@@ -80,6 +80,16 @@ def serve_rules(request: Request):
     )
 
 
+@router.get("/calibration", tags=["Web UI"])
+def serve_calibration(request: Request):
+    css_path = os.path.join(WEB_DIR, "static", "css", "styles.css")
+    return templates.TemplateResponse(
+        request=request,
+        name="calibration.html",
+        context={"request": request, "css_version": file_version(css_path)},
+    )
+
+
 def _workspace(request: Request, tab: str, title: str):
     css_path = os.path.join(WEB_DIR, "static", "css", "styles.css")
     js_path = os.path.join(WEB_DIR, "static", "js", "admin.js")

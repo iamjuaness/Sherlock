@@ -454,7 +454,7 @@ def _get_governance_multiplier(
     segment_meta: "dict" = gov.get("segment_meta", {})
 
     if not segments:
-        return "active", 1.0, 0.0
+        return "active", 1.0, 0.0, 0.0
 
     # Construir las claves a buscar en orden de especificidad
     candidates: "list[str]" = []
@@ -923,6 +923,7 @@ def evaluate_pick_eligibility(
     v.is_publishable = decision.publishable
     if decision.is_hard_blocked:
         v.is_value = False
+        v.is_underdog = False
         v.quality_score = -1
 
     return decision
@@ -1043,7 +1044,7 @@ def is_value_pick(v: Any) -> bool:
         return False
 
     odds = v.get("odds") if isinstance(v, dict) else getattr(v, "odds", None)
-    if odds is None or odds < 1.30 or odds > 3.50:
+    if odds is None or odds < 1.30 or odds > 2.2:
         return False
     ev = v.get("edge_ev") if isinstance(v, dict) else getattr(v, "edge_ev", None)
     ev_val = ev if ev is not None else 0.0
@@ -1098,8 +1099,13 @@ def is_underdog_pick(v: Any) -> bool:
     if emp_hr is not None and emp_samp >= 5 and emp_hr < 20.0:
         return False
 
-    # Rango de cuotas: (2.80, 8.00]
-    if odds is None or odds <= 2.80 or odds > 5.00:
+    # Rango de cuotas: (2.2, 4.00]. Por encima de 4.00 el acierto cae bajo la
+    # probabilidad implícita (backtest 5.6k picks: >4.0 ROI -8,2 %, >4.3 -13,7 %).
+    if odds is None or odds <= 2.2 or odds > 4.00:
+        return False
+    # Doble Oportunidad y Tarjetas >3.5: ROI -36 % (n=109) y -34 % (n=145).
+    sel = v.get("selection", "") if isinstance(v, dict) else getattr(v, "selection", "")
+    if odds > 3.50 and _market_family(sel) in {"double_chance", "cards"}:
         return False
 
     # Expected Value (EV): edge_ev >= 0.050 (5%) o edge >= 5.0%

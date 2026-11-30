@@ -75,6 +75,7 @@ def test_picks_query_pagination_and_sorting(db_session: Session):
             match_date=datetime.utcnow(),
             match_title=f"Match {i}",
             payload="{}",
+            picks_calculados='[{"selection": "Local", "market": "1x2", "odds": 2.0, "model_prob": 0.6, "is_publishable": true}]',
             competition=f"League {i % 2}",
             bookmaker="Pinnacle",
             count_in_profitability=True,
@@ -166,12 +167,12 @@ def test_admin_api_endpoints():
     # Test /admin redirect
     resp = client.get("/admin", follow_redirects=False)
     assert resp.status_code == 307
-    assert resp.headers["location"] == "/admin/dashboard"
+    assert resp.headers["location"] == "/"
 
     # Test HTML page renders
     resp_dash = client.get("/admin/dashboard")
     assert resp_dash.status_code == 200
-    assert "Sherlock Admin Panel" in resp_dash.text
+    assert resp_dash.url.path == "/"
 
     # Test API dashboard summary
     resp_api = client.get("/api/v1/admin/dashboard/summary")

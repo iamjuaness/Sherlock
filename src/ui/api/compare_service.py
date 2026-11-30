@@ -461,8 +461,6 @@ async def compare_football(
     try:
         from src.core.database import SessionLocal
         from src.core.domain import AnalysisHistory, Sport
-        from src.ui.api.shared import _check_pick_success, _calculate_pick_profit, _is_pick_hit
-        import json as _json
 
         comp_key = (req.competition or "").strip().lower()
         if (
@@ -474,12 +472,7 @@ async def compare_football(
             req = req.model_copy(
                 update={
                     "league_stats": req.league_stats.model_copy(
-                        update={
-                            "historical_matches": ls_data.get("historical_matches", 0),
-                            "historical_picks": ls_data.get("historical_picks", 0),
-                            "historical_hits": ls_data.get("historical_hits", 0),
-                            "historical_profit": round(ls_data.get("historical_profit", 0.0), 4),
-                        }
+                        update={"historical_matches": ls_data.get("historical_matches", 0)}
                     )
                 }
             )
@@ -490,95 +483,23 @@ async def compare_football(
         ):
             db_session = db if db is not None else SessionLocal()
             db_created = db is None
-            # Solo columnas necesarias (sin payload ni snapshots JSON).
-            league_cols = [
-                getattr(AnalysisHistory, c)
-                for c in (
-                    "final_score_home", "final_score_away",
-                    "final_corners_home", "final_corners_away",
-                    "final_yellow_cards_home", "final_yellow_cards_away",
-                    "final_red_cards_home", "final_red_cards_away",
-                    "final_shots_home", "final_shots_away",
-                    "final_shots_on_target_home", "final_shots_on_target_away",
-                    "picks_calculados",
-                )
-            ]
-            league_rows = (
-                db_session.query(*league_cols)
+            # Solo el volumen de partidos: el resultado de picks guardados no alimenta el motor.
+            total_matches = (
+                db_session.query(AnalysisHistory.id)
                 .filter(
                     competition_filter(db_session, req.competition),
                     AnalysisHistory.sport == Sport.FOOTBALL,
                     AnalysisHistory.picks_calculados.isnot(None),
                 )
-                .all()
+                .count()
             )
-
-            total_matches = len(league_rows)
-            total_picks = 0
-            total_hits = 0
-            total_profit = 0.0
-
-            for row in league_rows:
-                # Resultado del partido (necesario para calcular hits)
-                res_dict = {
-                    "final_score_home": row.final_score_home,
-                    "final_score_away": row.final_score_away,
-                    "final_corners_home": row.final_corners_home,
-                    "final_corners_away": row.final_corners_away,
-                    "final_yellow_cards_home": row.final_yellow_cards_home,
-                    "final_yellow_cards_away": row.final_yellow_cards_away,
-                    "final_red_cards_home": row.final_red_cards_home,
-                    "final_red_cards_away": row.final_red_cards_away,
-                    "final_shots_home": row.final_shots_home,
-                    "final_shots_away": row.final_shots_away,
-                    "final_shots_on_target_home": row.final_shots_on_target_home,
-                    "final_shots_on_target_away": row.final_shots_on_target_away,
-                }
-                # Solo contar picks si el partido tiene resultado real
-                has_result = (
-                    res_dict["final_score_home"] is not None
-                    and res_dict["final_score_away"] is not None
-                )
-
-                try:
-                    picks_raw = _json.loads(row.picks_calculados) if row.picks_calculados else []
-                except Exception:
-                    picks_raw = []
-
-                for pick in picks_raw:
-                    if not isinstance(pick, dict):
-                        continue
-                    stake = float(pick.get("stake", pick.get("stake_units", 0)) or 0)
-                    if stake <= 0:
-                        continue  # solo contar picks publicados
-                    total_picks += 1
-                    if has_result:
-                        outcome = _check_pick_success(pick, res_dict)
-                        if _is_pick_hit(outcome):
-                            total_hits += 1
-                        odds_val = float(pick.get("odds", 1.0) or 1.0)
-                        total_profit += _calculate_pick_profit(outcome, odds_val)
-
-            if total_matches > 0 or total_picks > 0:
+            if total_matches > 0:
                 req = req.model_copy(
                     update={
                         "league_stats": req.league_stats.model_copy(
-                            update={
-                                "historical_matches": total_matches,
-                                "historical_picks": total_picks,
-                                "historical_hits": total_hits,
-                                "historical_profit": round(total_profit, 4),
-                            }
+                            update={"historical_matches": total_matches}
                         )
                     }
-                )
-                logger.debug(
-                    "League %s enriched: matches=%d picks=%d hits=%d profit=%.2f",
-                    req.competition,
-                    total_matches,
-                    total_picks,
-                    total_hits,
-                    total_profit,
                 )
 
         # ── Issue #63: Calcular avg_corners_per_game desde la BD si Sofascore no lo envía ──
@@ -858,19 +779,21 @@ async def compare_football(
             a_lam = a_lam ** (1 - _w_mkt) * _fit[1] ** _w_mkt
 
     h_lam_corners, h_r_corners, a_lam_corners, a_r_corners = _compute_corners_lambda(
-        h, a, req.league_stats, general=use_general, db=db
+        h, a, req.league_stats, general=use_general, db=db, data_quality_score=_dq_h
     )
     lam_corners = h_lam_corners + a_lam_corners
     h_lam_cards, h_r_cards, a_lam_cards, a_r_cards = _compute_cards_lambda(
-        h, a, req.league_stats, general=use_general, db=db
+        h, a, req.league_stats, general=use_general, db=db, data_quality_score=_dq_h
     )
     lam_cards = h_lam_cards + a_lam_cards
     h_lam_shots, h_r_shots, a_lam_shots, a_r_shots = _compute_shots_lambda(
-        h, a, req.league_stats, general=use_general, db=db
+        h, a, req.league_stats, general=use_general, db=db, data_quality_score=_dq_h
     )
     lam_shots = h_lam_shots + a_lam_shots
     h_lam_shots_target, h_r_shots_target, a_lam_shots_target, a_r_shots_target = (
-        _compute_shots_target_lambda(h, a, req.league_stats, general=use_general, db=db)
+        _compute_shots_target_lambda(
+            h, a, req.league_stats, general=use_general, db=db, data_quality_score=_dq_h
+        )
     )
     lam_shots_target = h_lam_shots_target + a_lam_shots_target
 
@@ -1026,15 +949,25 @@ async def compare_football(
     p_dc_x2 = (d_prob_raw + a_prob_raw) * 100.0
     p_dc_12 = (h_prob_raw + a_prob_raw) * 100.0
 
-    _or_dc_raw = _overround(req.odds.dc_1x, req.odds.dc_x2, req.odds.dc_12)
+    # Las 3 selecciones DC cubren cada resultado 2 veces: la suma de probabilidades verdaderas es 2,
+    # no 1. El overround (en %) es suma(1/o)/2; sin esto se divide por ~2 y se rompe el no-vig.
+    _or_dc_raw = _overround(req.odds.dc_1x, req.odds.dc_x2, req.odds.dc_12) / 2.0
     _or_dc = _or_dc_raw if _or_dc_raw > 100.5 else _or_1x2
 
     # Issue #44: No-vig de Doble Oportunidad por método de potencia
 
     _dc_odds_list = [req.odds.dc_1x, req.odds.dc_x2, req.odds.dc_12]
     _dc_novig_probs = (
-        remove_vig_power(_dc_odds_list) if all(o and o > 1.0 for o in _dc_odds_list) else []
+        remove_vig_power(_dc_odds_list, target_sum=2.0)
+        if all(o and o > 1.0 for o in _dc_odds_list)
+        else []
     )
+    if len(_dc_novig_probs) != 3 and all(
+        o and o > 1.0 for o in (req.odds.home, req.odds.draw, req.odds.away)
+    ):
+        # Sin cuotas DC: derivar del 1X2 sin margen (1X = pH+pD, X2 = pD+pA, 12 = pH+pA).
+        _ph, _pd, _pa = remove_vig_power([req.odds.home, req.odds.draw, req.odds.away])
+        _dc_novig_probs = [_ph + _pd, _pd + _pa, _ph + _pa]
     _dc_novig_1x = (_dc_novig_probs[0] * 100.0) if len(_dc_novig_probs) == 3 else None
     _dc_novig_x2 = (_dc_novig_probs[1] * 100.0) if len(_dc_novig_probs) == 3 else None
     _dc_novig_12 = (_dc_novig_probs[2] * 100.0) if len(_dc_novig_probs) == 3 else None
@@ -1882,13 +1815,8 @@ async def compare_football(
         # Los underdogs tienen cuotas > 2.50 que superan el max_odds del sistema
         # de eligibilidad (pensado para value picks), por lo que is_publishable
         # siempre les devuelve False (ODDS_TOO_HIGH). Se verifica únicamente que
-        # no haya bloqueos duros activos.
-        _not_hard_blocked = (
-            not v.is_blacklisted
-            and not v.is_rule_blocked
-            and not getattr(v, "correlation_blocked", False)
-        )
-        v.is_underdog = is_underdog_pick(v) and _not_hard_blocked
+        # no haya bloqueos duros activos (incluida la gobernanza, que no tiene flag propio).
+        v.is_underdog = is_underdog_pick(v) and not v.eligibility_hard_blocks
 
     # ── Descorrelación de picks del mismo partido (reglas estructurales) ──
     values = resolve_match_picks_correlation(values)

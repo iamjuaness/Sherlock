@@ -1278,9 +1278,11 @@ function buildSherlockPayload(extractedData) {
     home_has_stats: home.has_stats ?? !!homeStats,
     away_has_stats: away.has_stats ?? !!awayStats,
     start_timestamp: match.startTimestamp,
-    // ── Issue #11: enviar match_date en UTC y extractedAt ──
+    // match_date en hora local del navegador, sin zona (naive). El backend lo guarda tal cual.
     match_date: match.startTimestamp
-      ? new Date(match.startTimestamp * 1000).toISOString()
+      ? new Date((match.startTimestamp - new Date().getTimezoneOffset() * 60) * 1000)
+          .toISOString()
+          .slice(0, 19)
       : null,
     extracted_at: new Date().toISOString(),
     season: normalizedSeason,

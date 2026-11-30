@@ -226,14 +226,22 @@ def _extract_picks_from_analysis(
         is_value = bool(p.get("is_value", False) or edge > 0)
 
         # Dynamic settlement resolution
-        succ = p.get("success") or p.get("status") or p.get("resultado") or p.get("result")
-
-        if succ is None and has_result:
+        succ = None
+        if has_result:
             try:
                 from src.ui.api.shared import _check_pick_success
                 succ = _check_pick_success(p, res_dict)
             except Exception:
                 succ = None
+        # `success` guardado puede estar rancio (resultado corregido después): solo es fallback.
+        if succ is None:
+            succ = p.get("success") or p.get("status") or p.get("resultado") or p.get("result")
+        # 0 tarjetas totales = estadística final casi seguro no extraída: no liquidar.
+        if has_result and "tarjeta" in str(market).lower() and not (
+            (ah.final_yellow_cards_home or 0) + (ah.final_yellow_cards_away or 0)
+            + (ah.final_red_cards_home or 0) + (ah.final_red_cards_away or 0)
+        ):
+            succ = None
 
         if succ is True or succ in ("won", "ganada", "ganado", "win", "hit"):
             status_norm = "won"
@@ -315,45 +323,6 @@ def _extract_picks_from_analysis(
             "stat_support": p.get("stat_support"),
             "proj_support": p.get("proj_support"),
             "raw_pick": p,
-        })
-
-    # Fallback if no raw picks in JSON
-    if not extracted:
-        status_norm = "won" if (ah.final_score_home is not None and ah.final_score_home > ah.final_score_away) else ("lost" if has_result else "pending")
-        stake = ah.stake_units or 1.0
-        odds = 1.90
-        profit = round(stake * (odds - 1.0), 4) if status_norm == "won" else (round(-stake, 4) if status_norm == "lost" else 0.0)
-        roi = round((profit / stake) * 100.0, 2) if status_norm in ("won", "lost") else None
-
-        extracted.append({
-            "id": ah.id,
-            "analysis_id": ah.id,
-            "match_date": ah.match_date or ah.date,
-            "match_title": ah.match_title or "Sin título",
-            "competition": ah.competition or "Sin Competición",
-            "market": "Resultado Final (1X2)",
-            "selection": "Victoria Local",
-            "status": status_norm,
-            "odds": odds,
-            "model_prob": 0.55,
-            "calibrated_prob": 0.54,
-            "implied_prob": 0.526,
-            "edge": 0.024,
-            "kelly": 0.05,
-            "stake": stake,
-            "profit": profit,
-            "roi": roi,
-            "category": "Profesional",
-            "bookmaker": ah.bookmaker or "Genérico",
-            "created_at": ah.date,
-            "updated_at": ah.last_recalculated_at,
-            "count_in_profitability": bool(ah.count_in_profitability if ah.count_in_profitability is not None else True),
-            "needs_recalc": bool(ah.needs_recalc),
-            "is_blacklisted": False,
-            "is_value": True,
-            "is_publishable": True,
-            "is_underdog": False,
-            "raw_pick": {},
         })
 
     return extracted

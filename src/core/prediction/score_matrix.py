@@ -155,9 +155,11 @@ def _dc_score_matrix(
 ) -> tuple[list[list[float]], float]:
     rho_used = _default_dc_rho(h_lam, a_lam) if rho is None else rho
 
-    min_lam = min(h_lam, a_lam)
-    if min_lam > 0:
-        rho_used = max(rho_used, -1.0 / min_lam)
+    # Cotas válidas de Dixon-Coles (todas las tau >= 0):
+    # tau(0,1)=1+λρ y tau(1,0)=1+μρ  ->  ρ >= -1/max(λ, μ);  tau(0,0)=1-λμρ -> ρ <= 1/(λμ).
+    if min(h_lam, a_lam) > 0:
+        rho_used = max(rho_used, -1.0 / max(h_lam, a_lam))
+        rho_used = min(rho_used, 1.0 / (h_lam * a_lam), 1.0)
     else:
         rho_used = 0.0
 

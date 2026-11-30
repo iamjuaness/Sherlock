@@ -134,6 +134,34 @@ class CompetitionSource(Base):
     competition = relationship("Competition", back_populates="sources")
 
 
+class SeasonStart(Base):
+    """Inicio real de cada temporada por liga, derivado de analysis_history.
+
+    Poblada por scripts/extract_season_starts.py (refresh completo).
+    start_date = primer partido observado en la DB para esa temporada.
+    """
+
+    __tablename__ = "season_starts"
+
+    id = Column(String(36), primary_key=True, default=_new_id)
+    competition_id = Column(String(36), ForeignKey("competitions.id"), nullable=False, index=True)
+    competition_name = Column(String(200), nullable=False)
+    season_id = Column(String(30), nullable=True, index=True)  # SofaScore season id (un torneo = un id)
+    season_key = Column(String(30), nullable=True)  # "2025/2026" o "2026"
+    part = Column(Integer, nullable=False, default=1, server_default="1")  # 1 o 2: mitad de un season_id partido (Apertura/Clausura)
+    start_date = Column(DateTime, nullable=False)
+    end_date = Column(DateTime, nullable=True)  # NULL = temporada activa
+    matches_count = Column(Integer, nullable=False)
+    extracted_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("competition_id", "season_key", "season_id", "part", name="uq_season_start"),
+    )
+
+    def __repr__(self) -> str:
+        return f"<SeasonStart {self.competition_name} {self.season_key} {self.start_date}>"
+
+
 class Team(Base):
     """Team (football) or player-as-team."""
 

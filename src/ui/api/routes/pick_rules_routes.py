@@ -194,6 +194,7 @@ def apply_pick_rules(db: Session = Depends(get_db)):
         score_pick_quality,
     )
     from src.ui.api.compare_models import ValueIndicator
+    from src.domain.eligibility import is_hard_blocked, record_hard_block
     from src.core.pick_rules_engine import (
         evaluate_pick_rules,
         load_pick_rules_data,
@@ -238,6 +239,9 @@ def apply_pick_rules(db: Session = Depends(get_db)):
                         pick["is_value"] = False
                         pick["quality_score"] = -1
                     else:
+                        pick["eligibility_hard_blocks"] = [
+                            r for r in pick.get("eligibility_hard_blocks") or [] if r != "rule_blocked"
+                        ]
                         v = ValueIndicator(
                             selection=sel,
                             odds=pick.get("odds"),
@@ -264,6 +268,8 @@ def apply_pick_rules(db: Session = Depends(get_db)):
                             pick["is_value"] = is_value_pick(v)
                             pick["quality_score"] = score_pick_quality(v)
                             pick["is_underdog"] = is_underdog_pick(v)
+                        if is_hard_blocked(pick):  # quedan otros bloqueos: no vuelve a ser jugable
+                            record_hard_block(pick)
 
             # Descorrelacionar picks del partido
             picks = resolve_match_picks_correlation(picks, correlation_rules=correlation_rules)

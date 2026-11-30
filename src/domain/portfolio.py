@@ -321,6 +321,7 @@ def apply_portfolio_exposure_cap(
             v.stake_units = 0.0
             v.is_publishable = False
             v.is_value = False
+            v.is_underdog = False
             if hasattr(v, "quality_score"):
                 v.quality_score = -1
             if hasattr(v, "eligibility_hard_blocks"):

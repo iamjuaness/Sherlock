@@ -133,7 +133,12 @@ def normalize_market_family(raw: str) -> str:
     # Double Chance
     if (
         any(k in val for k in ["doble oportunidad", "double chance"])
-        or re.search(r"\b(1x|x2|12)\b", val)
+        # \b12\b también coincide con "12.5" (el punto es word boundary): "Over 12.5 Tiros a Pta"
+        # caía en Doble Oportunidad. 12/1x/x2 no pueden ir pegados a dígitos ni punto.
+        or (
+            re.search(r"(?<![\w.])(1x|x2|12)(?![\w.])", val)
+            and not re.search(r"\b(over|under|más de|mas de|menos de)\b", val)  # "Over 12 Tiros"
+        )
     ):
         return MarketFamily.DOUBLE_CHANCE
 

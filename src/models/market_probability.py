@@ -29,10 +29,14 @@ def remove_vig_two_way(odds_a: float, odds_b: float) -> Tuple[float, float]:
     return p_a / overround, p_b / overround
 
 
-def remove_vig_power(odds_list: Sequence[float], tol: float = 1e-7, max_iter: int = 100) -> list[float]:
+def remove_vig_power(
+    odds_list: Sequence[float], tol: float = 1e-7, max_iter: int = 100, target_sum: float = 1.0
+) -> list[float]:
     """
     Elimina el margen (vigorish) usando el método de potencia (Power method; NO es Shin).
-    Resuelve sum( (1 / o_i)^k ) = 1.0 para k > 0 mediante bisección o Newton-Raphson.
+    Resuelve sum( (1 / o_i)^k ) = target_sum para k > 0 mediante bisección.
+    target_sum=1 para mercados exhaustivos y excluyentes (1X2, O/U); para Doble Oportunidad
+    (3 selecciones que cubren cada resultado 2 veces) la suma verdadera es 2.
     El método de potencia no penaliza desproporcionadamente las probabilidades altas (como en Doble Oportunidad).
     """
     valid_odds = [float(o) for o in odds_list if o is not None and o > 1.0]
@@ -40,23 +44,23 @@ def remove_vig_power(odds_list: Sequence[float], tol: float = 1e-7, max_iter: in
     if not valid_odds or len(valid_odds) != len(odds_list):
         return []
     if len(valid_odds) == 1:
-        return [1.0]
+        return [target_sum]
 
     raw_probs = [1.0 / o for o in valid_odds]
     s = sum(raw_probs)
-    if abs(s - 1.0) < 1e-6:
+    if abs(s - target_sum) < 1e-6:
         return raw_probs
 
-    # Bisección para encontrar k tal que sum(p_i^k) == 1.0
-    # Si s > 1.0, k > 1.0; si s < 1.0, k < 1.0
+    # Bisección para encontrar k tal que sum(p_i^k) == target_sum
+    # Si s > target_sum, k > 1.0; si s < target_sum, k < 1.0
     low, high = 0.01, 10.0
     for _ in range(max_iter):
         mid = (low + high) / 2.0
         val = sum(math.pow(p, mid) for p in raw_probs)
-        if abs(val - 1.0) < tol:
+        if abs(val - target_sum) < tol:
             k = mid
             break
-        if val > 1.0:
+        if val > target_sum:
             low = mid
         else:
             high = mid
@@ -65,7 +69,7 @@ def remove_vig_power(odds_list: Sequence[float], tol: float = 1e-7, max_iter: in
 
     power_probs = [math.pow(p, k) for p in raw_probs]
     total_pow = sum(power_probs)
-    return [p / total_pow for p in power_probs]
+    return [p * target_sum / total_pow for p in power_probs]
 
 
 def remove_vig_three_way(home: float, draw: float, away: float) -> Tuple[float, float, float]:
