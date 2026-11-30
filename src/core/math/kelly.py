@@ -3,15 +3,13 @@ Kelly criterion staking calculation module.
 """
 from __future__ import annotations
 
-from typing import Tuple
-
 
 def calculate_fractional_kelly(
     calibrated_prob: float,
     odds: float,
     fraction_divisor: float = 8.0,
     max_stake_cap: float = 0.03,
-) -> Tuple[float, float]:
+) -> tuple[float, float]:
     """
     Computes fractional Kelly stake and edge percentage.
     b = odds - 1, q = 1 - p

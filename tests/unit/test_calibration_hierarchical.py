@@ -1,12 +1,11 @@
-from datetime import datetime, timedelta, timezone
-import pytest
+from datetime import UTC, datetime, timedelta
+
 from src.models.calibration import (
     CalibrationSample,
     HierarchicalCalibrator,
     compute_sample_weight,
     family_side_bucket_key,
     league_family_side_bucket_key,
-    walk_forward_calibrate,
 )
 
 
@@ -19,7 +18,7 @@ def test_calibration_keys():
 
 
 def test_recency_weighting():
-    ref_ts = datetime(2026, 10, 5, 0, 0, tzinfo=timezone.utc)
+    ref_ts = datetime(2026, 10, 5, 0, 0, tzinfo=UTC)
     ts_now = ref_ts
     ts_old = ref_ts - timedelta(days=30)
 
@@ -32,7 +31,7 @@ def test_recency_weighting():
 
 def test_hierarchical_resolution():
     samples = []
-    base_ts = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base_ts = datetime(2026, 1, 1, tzinfo=UTC)
     for i in range(100):
         samples.append(
             CalibrationSample(

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
-from src.core.database import get_db
 
+from src.core.database import get_db
 from src.ui.api.shared import TrainRequest
-from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -42,7 +41,7 @@ def train_calibrator_endpoint(req: TrainRequest, db: Session = Depends(get_db)):
             session=db,
         )
     except Exception as err:
-        raise HTTPException(status_code=500, detail=f"Fallo al entrenar el calibrador: {err}")
+        raise HTTPException(status_code=500, detail=f"Fallo al entrenar el calibrador: {err}") from err
 
     if report.promoted and not req.dry_run:
         # El artefacto en disco cambió; invalidar la cache para que las

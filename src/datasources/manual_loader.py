@@ -19,8 +19,6 @@ from src.core.domain import (
     MarketType,
     Match,
     Sport,
-    StatLinePlayer,
-    StatLineTeam,
     Team,
 )
 from src.datasources.base import DataSourceAdapter

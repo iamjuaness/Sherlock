@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from fastapi import APIRouter
 
 from src.ui.api.shared import _compute_league_season_corners, _normalize_betano_odds
-from fastapi import APIRouter
 
 router = APIRouter()
 

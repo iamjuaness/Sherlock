@@ -2,11 +2,9 @@
 Tarea 1: test que verifica que un payload de Watson con fecha queda persistido
 correctamente en la DB (match_date y stats).
 """
-import json
-import pytest
-from unittest.mock import MagicMock, patch
 from datetime import datetime
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -81,7 +79,6 @@ def test_push_result_date_parsed_from_start_timestamp():
     """
     Verifica que match_date se deriva de start_timestamp cuando está presente.
     """
-    from src.ui.api.routes.results_routes import _in_leagues_window
     expected_date = datetime.utcfromtimestamp(1748476800)
     assert expected_date.year == 2025
     assert expected_date.month == 5
@@ -114,6 +111,7 @@ def test_push_result_warning_when_no_date(client, caplog):
     con el event_id y se usa datetime.utcnow() como fallback.
     """
     import logging
+
     import src.ui.api.routes.results_routes as main_module
 
     original_window = main_module._in_leagues_window
@@ -135,7 +133,6 @@ def test_push_result_warning_when_no_date(client, caplog):
 
     assert response.status_code == 200
     # Debe haber al menos un warning con "sin fecha"
-    warnings = [r for r in caplog.records if "sin fecha" in r.message.lower() or "without date" in r.message.lower() or "fecha" in r.message.lower()]
     # Warning puede no aparecer si el partido ya existe (es duplicate), así que solo verificamos status
     assert response.json().get("status") == "ok" or response.json().get("status") == "ignored"
 

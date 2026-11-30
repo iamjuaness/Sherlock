@@ -5,31 +5,35 @@ and integration with compare endpoints.
 from __future__ import annotations
 
 import asyncio
-import math
+
 import numpy as np
 import pytest
 
-from src.core.math.dixon_coles import (
-    tau,
-    time_decay_weight,
-    build_dixon_coles_matrix,
-    solve_dixon_coles_mle,
-)
 from src.core.math.bayesian import (
     fit_gamma_prior_from_league,
     update_gamma_poisson,
 )
 from src.core.math.calibration import (
-    normalize_categorical_market,
-    PlattCalibrator,
     IsotonicCalibrator,
+    PlattCalibrator,
+    normalize_categorical_market,
+)
+from src.core.math.dixon_coles import (
+    build_dixon_coles_matrix,
+    solve_dixon_coles_mle,
+    tau,
 )
 from src.core.math.kelly import (
     calculate_fractional_kelly,
 )
+from src.ui.api.compare_models import (
+    CompareResponse,
+    FootballCompareRequest,
+    FootballOdds,
+    FootballTeamStats,
+    LeagueStats,
+)
 from src.ui.api.compare_service import compare_football
-from src.ui.api.compare_models import FootballCompareRequest, FootballTeamStats, LeagueStats, FootballOdds, CompareResponse
-
 
 # ==============================================================================
 # 1. Tests for Dixon-Coles Matrix and Tau Correction

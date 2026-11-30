@@ -1,5 +1,5 @@
-from datetime import datetime
 import json
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, field_validator
@@ -418,7 +418,7 @@ class PickStat(BaseModel):
     is_value: bool
     is_underdog: bool = False
     count_in_profitability: bool = True
-    
+
     # Nuevas métricas quant
     calibrated_prob: float | None = None
     edge_ev: float | None = None

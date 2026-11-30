@@ -9,10 +9,10 @@ from __future__ import annotations
 import json
 import math
 import os
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterable, Sequence
 
 from src.domain.market_taxonomy import (
     line_bucket_for,
@@ -165,7 +165,7 @@ def samples_from_settlements(
     """Construye muestras desde filas liquidadas con soporte para taxonomía y recencia."""
     from src.domain.settlement import Outcome, outcome_hit_value
 
-    ref_ts = reference_timestamp or datetime.now(timezone.utc)
+    ref_ts = reference_timestamp or datetime.now(UTC)
     out: list[CalibrationSample] = []
 
     for row in rows:
@@ -221,7 +221,7 @@ def pava(values: Sequence[float], weights: Sequence[float]) -> list[float]:
     if not values:
         return []
     blocks: list[list[float]] = [
-        [float(v), max(float(w), 0.0), 1] for v, w in zip(values, weights)
+        [float(v), max(float(w), 0.0), 1] for v, w in zip(values, weights, strict=False)
     ]
     i = 0
     while i < len(blocks) - 1:
@@ -279,7 +279,7 @@ class CalibrationCurve:
     segment: str = ROOT_KEY
 
     @staticmethod
-    def identity(segment: str = ROOT_KEY) -> "CalibrationCurve":
+    def identity(segment: str = ROOT_KEY) -> CalibrationCurve:
         return CalibrationCurve((0.0, 1.0), (0.0, 1.0), 0.0, (), segment)
 
     @property
@@ -316,10 +316,10 @@ class CalibrationCurve:
     def validate(self) -> None:
         if len(self.knots_x) != len(self.knots_y) or len(self.knots_x) < 2:
             raise ValueError("Curva mal formada: nodos insuficientes o desalineados")
-        for a, b in zip(self.knots_x, self.knots_x[1:]):
+        for a, b in zip(self.knots_x, self.knots_x[1:], strict=False):
             if b < a - 1e-12:
                 raise ValueError("knots_x no es creciente")
-        for a, b in zip(self.knots_y, self.knots_y[1:]):
+        for a, b in zip(self.knots_y, self.knots_y[1:], strict=False):
             if b < a - 1e-12:
                 raise ValueError("knots_y no es monótona")
 
@@ -333,7 +333,7 @@ class CalibrationCurve:
         }
 
     @classmethod
-    def from_dict(cls, d: dict) -> "CalibrationCurve":
+    def from_dict(cls, d: dict) -> CalibrationCurve:
         return cls(
             knots_x=tuple(float(x) for x in d["knots_x"]),
             knots_y=tuple(float(y) for y in d["knots_y"]),
@@ -393,7 +393,7 @@ def fit_curve(
 
         members = [
             sample
-            for sample, prob in zip(samples, probs)
+            for sample, prob in zip(samples, probs, strict=False)
             if (lo <= prob < hi) or (is_last_bin and abs(prob - hi) <= 1e-12)
         ]
 
@@ -446,7 +446,7 @@ def fit_curve(
             prior=item.prior,
             calibrated=calibrated,
         )
-        for item, calibrated in zip(bins, smoothed_values)
+        for item, calibrated in zip(bins, smoothed_values, strict=False)
     ]
 
     xs = [item.mean_pred for item in smoothed_bins]
@@ -590,7 +590,7 @@ class HierarchicalCalibrator:
         max_bins: int = DEFAULT_MAX_BINS,
         version: str | None = None,
         reference_timestamp: datetime | None = None,
-    ) -> "HierarchicalCalibrator":
+    ) -> HierarchicalCalibrator:
         if min_samples is not None:
             min_samples_global = min_samples
             min_samples_family = min_samples
@@ -611,7 +611,7 @@ class HierarchicalCalibrator:
           7. league + family + side
           8. league + family + side + line_bucket
         """
-        ref_ts = reference_timestamp or datetime.now(timezone.utc)
+        ref_ts = reference_timestamp or datetime.now(UTC)
         weighted_samples: list[CalibrationSample] = []
         for s in samples:
             # If calibration_half_life_days is provided explicitly in fit, use it; otherwise preserve existing sample.weight
@@ -741,7 +741,7 @@ class HierarchicalCalibrator:
                     )
                     curves[key] = fit_curve(sub, parent, prior_strength, max_bins, segment=key)
 
-        fitted_at = datetime.now(timezone.utc).isoformat()
+        fitted_at = datetime.now(UTC).isoformat()
 
         return cls(
             curves=curves,
@@ -755,7 +755,7 @@ class HierarchicalCalibrator:
             min_samples_league_family_side=min_samples_league_family_side,
             min_samples_league_family_side_bucket=min_samples_league_family_side_bucket,
             calibration_half_life_days=calibration_half_life_days,
-            version=version or datetime.now(timezone.utc).strftime("cal-v2-%Y%m%dT%H%M%SZ"),
+            version=version or datetime.now(UTC).strftime("cal-v2-%Y%m%dT%H%M%SZ"),
             fitted_at=fitted_at,
             metadata={
                 "n_samples": total_weight,
@@ -789,7 +789,7 @@ class HierarchicalCalibrator:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "HierarchicalCalibrator":
+    def from_dict(cls, data: dict) -> HierarchicalCalibrator:
         fmt = int(data.get("format_version", 0))
         if fmt not in (1, CALIBRATION_FORMAT_VERSION):
             raise ValueError(f"Versión de calibración no soportada: {fmt}")
@@ -831,12 +831,12 @@ class HierarchicalCalibrator:
         return target
 
     @classmethod
-    def load(cls, path: str | Path) -> "HierarchicalCalibrator":
+    def load(cls, path: str | Path) -> HierarchicalCalibrator:
         source = Path(path)
         return cls.from_dict(json.loads(source.read_text(encoding="utf-8")))
 
     @classmethod
-    def identity(cls) -> "HierarchicalCalibrator":
+    def identity(cls) -> HierarchicalCalibrator:
         return cls(curves={ROOT_KEY: CalibrationCurve.identity(ROOT_KEY)}, version="identity")
 
 
@@ -847,14 +847,14 @@ class HierarchicalCalibrator:
 def brier_score(probs: Sequence[float], outcomes: Sequence[float]) -> float:
     if not probs:
         return float("nan")
-    return sum((p - o) ** 2 for p, o in zip(probs, outcomes)) / len(probs)
+    return sum((p - o) ** 2 for p, o in zip(probs, outcomes, strict=False)) / len(probs)
 
 
 def log_loss(probs: Sequence[float], outcomes: Sequence[float], eps: float = 1e-12) -> float:
     if not probs:
         return float("nan")
     total = 0.0
-    for p, o in zip(probs, outcomes):
+    for p, o in zip(probs, outcomes, strict=False):
         p = min(1.0 - eps, max(eps, p))
         total += -(o * math.log(p) + (1.0 - o) * math.log(1.0 - p))
     return total / len(probs)
@@ -952,12 +952,12 @@ class WalkForwardResult:
             "skipped_no_train": self.skipped,
         }
 
-    def with_blend(self, blend: float) -> "WalkForwardResult":
+    def with_blend(self, blend: float) -> WalkForwardResult:
         """Copia con las prob. calibradas mezcladas con las crudas (sin reajustar).
         `segment_metrics` queda con la mezcla original (`improved()` no lo usa)."""
         out = WalkForwardResult(
             raw_probs=self.raw_probs,
-            calibrated_probs=[r + blend * (c - r) for r, c in zip(self.raw_probs, self.calibrated_probs)],
+            calibrated_probs=[r + blend * (c - r) for r, c in zip(self.raw_probs, self.calibrated_probs, strict=False)],
             outcomes=self.outcomes, samples=self.samples, n_folds=self.n_folds,
             skipped=self.skipped, segment_metrics=self.segment_metrics,
         )
@@ -993,7 +993,7 @@ class WalkForwardResult:
             p = min(1 - eps, max(eps, p))
             return -(y * math.log(p) + (1 - y) * math.log(1 - p))
 
-        pairs = list(zip(self.raw_probs, self.calibrated_probs, self.outcomes))
+        pairs = list(zip(self.raw_probs, self.calibrated_probs, self.outcomes, strict=False))
         d_ll = [_ll(c, y) - _ll(r, y) for r, c, y in pairs]
         d_br = [(c - y) ** 2 - (r - y) ** 2 for r, c, y in pairs]
         m_ll, z_ll = _z(d_ll)
@@ -1002,7 +1002,7 @@ class WalkForwardResult:
             return False
 
         seg_d: dict[str, list[float]] = {}
-        for s, d in zip(self.samples, d_br):
+        for s, d in zip(self.samples, d_br, strict=False):
             seg_d.setdefault(market_group_key(s.league, s.market_family, s.side, s.line_bucket), []).append(d)
         for ds in seg_d.values():
             if len(ds) >= 30:
@@ -1095,7 +1095,7 @@ def walk_forward_calibrate(
 
     # Calcular métricas desagregadas por segmento OOF
     seg_samples: dict[str, list[tuple[float, float, float]]] = {}
-    for s, raw_p, cal_p, out in zip(result.samples, result.raw_probs, result.calibrated_probs, result.outcomes):
+    for s, raw_p, cal_p, out in zip(result.samples, result.raw_probs, result.calibrated_probs, result.outcomes, strict=False):
         seg_key = market_group_key(s.league, s.market_family, s.side, s.line_bucket)
         seg_samples.setdefault(seg_key, []).append((raw_p, cal_p, out))
 

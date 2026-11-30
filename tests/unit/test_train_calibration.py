@@ -11,11 +11,10 @@ Contrato:
 
 import json
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from src.domain.settlement import Outcome, outcome_from_legacy
 from src.core.train_calibration import (
     ExtractionStats,
     compare_with_active,
@@ -23,12 +22,12 @@ from src.core.train_calibration import (
     history_dir_for,
     train_calibrator,
 )
+from src.domain.settlement import Outcome, outcome_from_legacy
 from src.models.calibration import (
     CalibrationSample,
     HierarchicalCalibrator,
     walk_forward_calibrate,
 )
-
 
 # ─────────────────── puente legacy -> Outcome ─────────────────────────────
 
@@ -63,7 +62,7 @@ def _row(picks, **over):
     base = {
         "final_score_home": 2, "final_score_away": 1,
         "picks_calculados": json.dumps(picks),
-        "match_date": datetime(2026, 3, 1, tzinfo=timezone.utc),
+        "match_date": datetime(2026, 3, 1, tzinfo=UTC),
         "league": "Premier",
     }
     base.update(over)
@@ -206,7 +205,7 @@ def test_extraction_stats_summary_is_readable():
 
 def _overconfident_samples(n=900, shrink=0.72, seed=3):
     rng = random.Random(seed)
-    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
     out = []
     for i in range(n):
         p = rng.uniform(0.25, 0.90)
@@ -255,7 +254,7 @@ def test_does_not_promote_when_model_already_calibrated(tmp_path):
     """
     art = tmp_path / "active.json"
     rng = random.Random(17)
-    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
     samples = [
         CalibrationSample(
             prob=(p := rng.uniform(0.25, 0.90)),

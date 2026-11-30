@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import json
-from fastapi import Depends, HTTPException, Query
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, joinedload
+
 from src.core.database import get_db
 from src.core.domain import AnalysisHistory, Competition, CompetitionSource, Match, Sport
 from src.ui.api.schemas import (
@@ -13,8 +15,6 @@ from src.ui.api.schemas import (
     MatchOut,
     SportOut,
 )
-
-from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -51,8 +51,8 @@ def list_competitions(
         try:
             sport_enum = Sport(sport)
             query = query.filter(Competition.sport == sport_enum)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Invalid sport: {sport}")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid sport: {sport}") from exc
     return [CompetitionOut.model_validate(c) for c in query.all()]
 
 
@@ -135,8 +135,8 @@ def list_matches(
         try:
             sport_enum = Sport(sport)
             query = query.filter(Match.sport == sport_enum)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Invalid sport: {sport}")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid sport: {sport}") from exc
     if competition_id:
         query = query.filter(Match.competition_id == competition_id)
     if date_from:

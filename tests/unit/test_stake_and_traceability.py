@@ -5,22 +5,20 @@ Tests del motor de stake y trazabilidad.
 from __future__ import annotations
 
 import pytest
+
 from src.domain.stake_engine import (
     RiskPolicy,
     StakeFactors,
-    EdgeResult,
     compute_edge,
-    kelly_fractional,
-    compute_stake_final,
     compute_risk_decision,
+    compute_stake_final,
+    kelly_fractional,
 )
 from src.domain.traceability import (
     PickTrace,
-    SegmentReport,
     compute_segment_report,
     generate_segment_reports,
 )
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Kelly Fraccionado

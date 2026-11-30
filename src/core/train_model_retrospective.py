@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import requests
+
 from src.core.database import get_db
 from src.core.domain import AnalysisHistory
 
@@ -25,7 +26,7 @@ def _safe_float(val: Any, default: float = 0.0) -> float:
         return default
 
 
-def _has_odds(h: AnalysisHistory, payload_dict: Optional[Dict[str, Any]]) -> bool:
+def _has_odds(h: AnalysisHistory, payload_dict: dict[str, Any] | None) -> bool:
     """
     Determina si un partido tiene cuotas/mercados de apuestas asociados.
     Retorna True si existen cuotas registradas, False si no tiene cuotas.
@@ -58,7 +59,7 @@ def _has_odds(h: AnalysisHistory, payload_dict: Optional[Dict[str, Any]]) -> boo
     return False
 
 
-def _extract_team_names_and_payload(h: AnalysisHistory) -> Tuple[Optional[str], Optional[str], str, Optional[Dict[str, Any]]]:
+def _extract_team_names_and_payload(h: AnalysisHistory) -> tuple[str | None, str | None, str, dict[str, Any] | None]:
     home_name = None
     away_name = None
     sport = "football"
@@ -85,8 +86,8 @@ def _extract_team_names_and_payload(h: AnalysisHistory) -> Tuple[Optional[str], 
 def compute_retrospective_stats(
     team_name: str,
     target_date: datetime,
-    all_matches: List[AnalysisHistory]
-) -> Optional[Dict[str, Any]]:
+    all_matches: list[AnalysisHistory]
+) -> dict[str, Any] | None:
     """
     Calcula medias acumuladas de un equipo previas a target_date (evita Data Leakage).
     Utiliza todos los partidos históricos finalizados que ya ocurrieron.
@@ -95,12 +96,12 @@ def compute_retrospective_stats(
         return None
 
     prior_matches = [
-        m for m in all_matches 
+        m for m in all_matches
         if (m.match_date or m.date) and (m.match_date or m.date) < target_date
     ]
 
-    home_matches: List[AnalysisHistory] = []
-    away_matches: List[AnalysisHistory] = []
+    home_matches: list[AnalysisHistory] = []
+    away_matches: list[AnalysisHistory] = []
 
     for m in prior_matches:
         h_name, a_name, _, _ = _extract_team_names_and_payload(m)
@@ -206,17 +207,17 @@ def compute_retrospective_stats(
     }
 
 
-def get_training_data() -> List[Dict[str, Any]]:
+def get_training_data() -> list[dict[str, Any]]:
     db = next(get_db())
     try:
         # Partidos con resultado final confirmado
-        all_matches: List[AnalysisHistory] = db.query(AnalysisHistory).filter(
+        all_matches: list[AnalysisHistory] = db.query(AnalysisHistory).filter(
             AnalysisHistory.final_score_home.isnot(None),
             AnalysisHistory.final_score_away.isnot(None)
         ).order_by(AnalysisHistory.match_date.asc(), AnalysisHistory.date.asc()).all()
 
         logger.info("Total de partidos con estadísticas finales: %d", len(all_matches))
-        records: List[Dict[str, Any]] = []
+        records: list[dict[str, Any]] = []
 
         for h in all_matches:
             try:

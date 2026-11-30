@@ -8,51 +8,46 @@ límite de partidos y fuerza de prior) sin data leakage.
 
 from __future__ import annotations
 
-import math
-import json
 import logging
-from typing import Dict, List, Optional, Tuple, Any
-from datetime import datetime, timezone
+import math
+from datetime import UTC, datetime
+from typing import Any
 
 from src.core.math_engine import (
     LeagueMathEngine,
-    calculate_time_decay_weight,
-    estimate_nb_dispersion,
-    get_league_profile,
-    LEAGUE_HISTORY_PROFILES,
 )
-from src.domain.temporal import parse_utc, record_date
+from src.domain.temporal import record_date
 
 logger = logging.getLogger("sherlock.backtesting")
 
 
-def compute_log_loss(y_true: List[int], y_prob: List[float], eps: float = 1e-15) -> float:
+def compute_log_loss(y_true: list[int], y_prob: list[float], eps: float = 1e-15) -> float:
     """Calcula la pérdida logarítmica (Log Loss) binaria."""
     if not y_true or len(y_true) != len(y_prob):
         return 0.0
 
     total = 0.0
     n = len(y_true)
-    for y, p in zip(y_true, y_prob):
+    for y, p in zip(y_true, y_prob, strict=False):
         p_clamped = max(eps, min(1.0 - eps, p))
         total += y * math.log(p_clamped) + (1 - y) * math.log(1.0 - p_clamped)
     return -total / n
 
 
-def compute_brier_score(y_true: List[int], y_prob: List[float]) -> float:
+def compute_brier_score(y_true: list[int], y_prob: list[float]) -> float:
     """Calcula el Brier Score (error cuadrático medio de la probabilidad)."""
     if not y_true or len(y_true) != len(y_prob):
         return 0.0
 
     n = len(y_true)
-    return sum((p - y) ** 2 for y, p in zip(y_true, y_prob)) / n
+    return sum((p - y) ** 2 for y, p in zip(y_true, y_prob, strict=False)) / n
 
 
 def compute_calibration_curve(
-    y_true: List[int],
-    y_prob: List[float],
+    y_true: list[int],
+    y_prob: list[float],
     n_bins: int = 10,
-) -> List[Dict[str, float]]:
+) -> list[dict[str, float]]:
     """
     Calcula la curva de calibración dividiendo [0, 1] en n_bins y evaluando
     la frecuencia observada frente a la probabilidad media predicha.
@@ -63,7 +58,7 @@ def compute_calibration_curve(
     bins = [{"count": 0, "sum_prob": 0.0, "sum_true": 0} for _ in range(n_bins)]
     bin_width = 1.0 / n_bins
 
-    for y, p in zip(y_true, y_prob):
+    for y, p in zip(y_true, y_prob, strict=False):
         idx = min(n_bins - 1, int(p / bin_width))
         bins[idx]["count"] += 1
         bins[idx]["sum_prob"] += p
@@ -91,8 +86,8 @@ def compute_calibration_curve(
 
 
 def calculate_roi_and_yield(
-    predictions: List[Dict[str, Any]]
-) -> Dict[str, float]:
+    predictions: list[dict[str, Any]]
+) -> dict[str, float]:
     """
     Calcula el ROI y Yield si hay cuotas históricas disponibles.
     `predictions` debe contener: `is_correct` (bool), `odds` (float > 1.0), `stake` (float).
@@ -141,7 +136,7 @@ class TemporalParameterOptimizer:
         "league_prior_strength": [12.0, 18.0, 24.0, 28.0],
     }
 
-    def __init__(self, matches: List[Dict[str, Any]], competition_id: Optional[Any] = None, market: str = "goals"):
+    def __init__(self, matches: list[dict[str, Any]], competition_id: Any | None = None, market: str = "goals"):
         self.raw_matches = matches
         self.competition_id = str(competition_id) if competition_id else "unknown"
         self.market = market
@@ -156,15 +151,15 @@ class TemporalParameterOptimizer:
 
     def run_grid_search(
         self,
-        grid: Optional[Dict[str, List[Any]]] = None,
+        grid: dict[str, list[Any]] | None = None,
         min_history_matches: int = 30,
         limit_combinations: int = 50,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Ejecuta la búsqueda en grilla mediante validación temporal expansiva (rolling origin).
         """
         param_grid = grid or self.DEFAULT_GRID
-        
+
         l_hl_list = param_grid.get("league_prior_half_life_days", [420.0])
         t_hl_list = param_grid.get("team_half_life_matches", [17.5])
         t_max_list = param_grid.get("team_max_matches", [40])
@@ -186,12 +181,12 @@ class TemporalParameterOptimizer:
             combinations = combinations[:limit_combinations]
 
         results = []
-        exec_timestamp = datetime.now(timezone.utc).isoformat()
+        exec_timestamp = datetime.now(UTC).isoformat()
 
         for idx, params in enumerate(combinations):
             eval_metrics = self.evaluate_parameters(params, min_history_matches=min_history_matches)
             param_version = f"v{idx + 1}-{int(params['league_prior_half_life_days'])}d-{params['team_half_life_matches']}m"
-            
+
             record = {
                 "competition_id": self.competition_id,
                 "market": self.market,
@@ -217,9 +212,9 @@ class TemporalParameterOptimizer:
 
     def evaluate_parameters(
         self,
-        params: Dict[str, Any],
+        params: dict[str, Any],
         min_history_matches: int = 30,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Evalúa un conjunto específico de parámetros usando rolling origin sobre `sorted_matches`.
         """
@@ -240,8 +235,6 @@ class TemporalParameterOptimizer:
         math_engine = LeagueMathEngine()
 
         l_hl = params["league_prior_half_life_days"]
-        t_hl = params["team_half_life_matches"]
-        t_max = params["team_max_matches"]
 
         for i in range(min_history_matches, len(self.sorted_matches)):
             ref_dt, current_match = self.sorted_matches[i]
@@ -297,7 +290,7 @@ class TemporalParameterOptimizer:
         bs = compute_brier_score(y_true, y_prob)
         cal = compute_calibration_curve(y_true, y_prob)
         roi_stats = calculate_roi_and_yield(eval_records)
-        hits = sum(1 for y, p in zip(y_true, y_prob) if (y == 1 and p > 0.5) or (y == 0 and p <= 0.5))
+        hits = sum(1 for y, p in zip(y_true, y_prob, strict=False) if (y == 1 and p > 0.5) or (y == 0 and p <= 0.5))
 
         return {
             "sample_size": len(y_true),

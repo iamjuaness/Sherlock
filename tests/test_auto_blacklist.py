@@ -1,7 +1,12 @@
 import json
 from types import SimpleNamespace
 
-from src.ui.api.auto_blacklist import find_unprofitable_markets, merge_rules, unblacklisted_indicator
+from src.ui.api import auto_blacklist
+from src.ui.api.auto_blacklist import (
+    find_unprofitable_markets,
+    merge_rules,
+    unblacklisted_indicator,
+)
 
 
 def _pick(selection="Over 2.5 Goals", odds=2.0, **extra):
@@ -18,7 +23,8 @@ def _match(goals, picks, league="Liga X", counts=True):
     )
 
 
-def test_blocks_only_losing_markets_with_enough_picks():
+def test_blocks_only_losing_markets_with_enough_picks(monkeypatch):
+    monkeypatch.setattr(auto_blacklist, "get_profitable_leagues", lambda: {"Liga W"})
     losing = [_match(0, [_pick()]) for _ in range(4)] + [_match(3, [_pick()])]  # 20 % a cuota 2.0
     winning = [_match(3, [_pick()], league="Liga Y") for _ in range(5)]
     short = [_match(0, [_pick()], league="Liga Z") for _ in range(4)]
@@ -49,3 +55,10 @@ def test_merge_keeps_manual_rules_and_replaces_auto_ones():
     stale = {"league": "Liga Y", "market_family": "result", "market_side": "away", "line": None, "auto": True}
     computed = [{**manual, "auto": True}, {**manual, "line": 3.5, "auto": True}]
     assert merge_rules([manual, stale], computed) == [manual, computed[1]]
+
+
+def test_unlisted_league_is_measured_even_if_not_counting(monkeypatch):
+    monkeypatch.setattr(auto_blacklist, "get_profitable_leagues", lambda: {"Otra"})
+    out = [_match(0, [_pick()], league="Liga W", counts=False) for _ in range(5)]
+    assert [r["league"] for r in find_unprofitable_markets(out)] == ["Liga W"]
+

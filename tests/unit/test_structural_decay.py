@@ -4,21 +4,21 @@ perfiles de competición, promedios ponderados y recién ascendidos (planning.tx
 """
 
 import unittest
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
+
+from src.core.backtesting import TemporalParameterOptimizer
 from src.core.math_engine import (
     LeagueMathEngine,
     calculate_time_decay_weight,
     estimate_nb_dispersion,
     get_league_profile,
-    LEAGUE_HISTORY_PROFILES,
 )
-from src.core.backtesting import TemporalParameterOptimizer
 
 
 class TestStructuralDecayAndProfiles(unittest.TestCase):
-    
+
     def test_time_decay_weight_exact_points(self):
-        ref = datetime(2026, 10, 1, 12, 0, 0, tzinfo=timezone.utc)
+        ref = datetime(2026, 10, 1, 12, 0, 0, tzinfo=UTC)
         h = 365.0
 
         # Exact reference date -> 1.0
@@ -46,7 +46,7 @@ class TestStructuralDecayAndProfiles(unittest.TestCase):
         self.assertEqual(calculate_time_decay_weight(None, reference_date=ref), 0.0)
         self.assertEqual(calculate_time_decay_weight("invalid-date-string", reference_date=ref), 0.0)
         w_now = calculate_time_decay_weight("2026-05-01", reference_date=None)
-        if datetime.now(timezone.utc) < datetime(2026, 5, 1, tzinfo=timezone.utc):
+        if datetime.now(UTC) < datetime(2026, 5, 1, tzinfo=UTC):
             self.assertEqual(w_now, 0.0)
         else:
             self.assertGreater(w_now, 0.0)
@@ -72,7 +72,7 @@ class TestStructuralDecayAndProfiles(unittest.TestCase):
 
     def test_compute_league_averages_weighted_and_no_leakage(self):
         ref_date = "2026-06-01T00:00:00Z"
-        
+
         # Match 1: 3 years old (low weight) -> 1 home goal
         # Match 2: 1 day old (high weight) -> 4 home goals
         # Match 3: Future match (after ref_date) -> 10 home goals (MUST BE EXCLUDED)
@@ -174,7 +174,7 @@ class TestStructuralDecayAndProfiles(unittest.TestCase):
     def test_nb_dispersion_weighted(self):
         values = [10.0, 2.0, 12.0, 3.0, 15.0]
         weights = [1.0, 0.8, 0.5, 0.2, 0.1]
-        
+
         alpha = estimate_nb_dispersion(values, weights=weights)
         self.assertGreater(alpha, 0.001)
         self.assertLessEqual(alpha, 0.5)
@@ -184,7 +184,7 @@ class TestStructuralDecayAndProfiles(unittest.TestCase):
             {"match_date": f"2025-01-{i+1:02d}T00:00:00Z", "final_score_home": (i % 3) + 1, "final_score_away": (i % 2)}
             for i in range(35)
         ]
-        
+
         optimizer = TemporalParameterOptimizer(matches=matches, competition_id="test_comp", market="goals")
         res = optimizer.run_grid_search(
             grid={
@@ -204,7 +204,7 @@ class TestStructuralDecayAndProfiles(unittest.TestCase):
 
     def test_load_calculated_league_params_and_fallback(self):
         from src.core.math_engine import load_calculated_league_params
-        
+
         # Test loading from data/calculated_league_params.json
         params = load_calculated_league_params("LaLiga")
         if params is not None:

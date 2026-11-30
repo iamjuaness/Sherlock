@@ -12,11 +12,12 @@ Reglas:
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
 import logging
+from datetime import UTC, datetime
+
 from sqlalchemy.orm import Session
 
-from src.core.database import SessionLocal, engine
+from src.core.database import SessionLocal
 from src.core.domain import AnalysisHistory
 
 logger = logging.getLogger("sherlock.migrate_calibration_snapshots")
@@ -49,7 +50,7 @@ def migrate_picks_snapshots(db: Session) -> dict:
 
         modified = False
         match_ts = ah.match_date or ah.date
-        default_predicted_at = match_ts.isoformat() if match_ts else datetime.now(timezone.utc).isoformat()
+        default_predicted_at = match_ts.isoformat() if match_ts else datetime.now(UTC).isoformat()
 
         for idx, p in enumerate(picks_list):
             if not isinstance(p, dict):

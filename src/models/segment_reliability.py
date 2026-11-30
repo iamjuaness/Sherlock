@@ -5,8 +5,7 @@ Módulo para el cálculo del score de fiabilidad por segmento (segment_reliabili
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
-from typing import Dict, Optional
+from dataclasses import dataclass
 
 from src.domain.market_taxonomy import market_group_key
 
@@ -19,7 +18,7 @@ class ReliabilityComponents:
     data_quality: float
     market_coverage: float
 
-    def to_dict(self) -> Dict[str, float]:
+    def to_dict(self) -> dict[str, float]:
         return {
             "sample": round(self.sample, 4),
             "calibration": round(self.calibration, 4),
@@ -64,10 +63,10 @@ def compute_drift_factor(drift_score: float) -> float:
 
 
 def compute_segment_reliability(
-    league: Optional[str],
+    league: str | None,
     market_family: str,
     side: str,
-    line_bucket: Optional[str],
+    line_bucket: str | None,
     effective_sample_size: float,
     ece: float = 0.05,
     calibration_gap: float = 0.02,

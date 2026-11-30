@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 
-
 _LINE_FAMILIES = [
     ("goalsOverOdds", "goalsUnderOdds", "goals_over_odds", "goals_under_odds"),
     ("cornersOverOdds", "cornersUnderOdds", "corners_over_odds", "corners_under_odds"),

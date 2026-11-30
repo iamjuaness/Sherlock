@@ -279,7 +279,7 @@ def _matrix_over_under(matrix: list[list[float]], line: float) -> tuple[float, f
     Soporta líneas estándar y líneas asiáticas divididas (ej. 2.25 -> 2.0 y 2.5).
     """
 
-    def _single_line(l: float):
+    def _single_line(ln: float):
         p_u, p_p, p_o = 0.0, 0.0, 0.0
         max_i = len(matrix)
         for i in range(max_i):
@@ -287,16 +287,16 @@ def _matrix_over_under(matrix: list[list[float]], line: float) -> tuple[float, f
             for j in range(max_j):
                 tot = i + j
                 p = matrix[i][j]
-                if tot < l:
+                if tot < ln:
                     p_u += p
-                elif tot > l:
+                elif tot > ln:
                     p_o += p
                 else:
                     p_p += p
         return p_o, p_p, p_u
 
     lines = split_asian_line(line)
-    results = [_single_line(l) for l in lines]
+    results = [_single_line(ln) for ln in lines]
     avg_over = sum(r[0] for r in results) / len(results)
     avg_push = sum(r[1] for r in results) / len(results)
     avg_under = sum(r[2] for r in results) / len(results)
@@ -307,19 +307,19 @@ def _matrix_over_under(matrix: list[list[float]], line: float) -> tuple[float, f
 def _poisson_over_under(lam: float, line: float, max_k: int = 40) -> tuple[float, float, float]:
     pmf = [(lam**k * math.exp(-lam)) / math.factorial(k) for k in range(max_k + 1)]
 
-    def _get_single_line_probs(l: float):
+    def _get_single_line_probs(ln: float):
         p_u, p_p, p_o = 0.0, 0.0, 0.0
         for k, p in enumerate(pmf):
-            if k < l:
+            if k < ln:
                 p_u += p
-            elif k > l:
+            elif k > ln:
                 p_o += p
             else:
                 p_p += p
         return p_o, p_p, p_u
 
     lines = split_asian_line(line)
-    results = [_get_single_line_probs(l) for l in lines]
+    results = [_get_single_line_probs(ln) for ln in lines]
 
     avg_over = sum(r[0] for r in results) / len(results)
     avg_push = sum(r[1] for r in results) / len(results)
@@ -333,19 +333,19 @@ def _neg_binomial_over_under(
 ) -> tuple[float, float, float]:
     pmf = [_neg_bin_pmf(mu, r, k) for k in range(max_k + 1)]
 
-    def _get_single_line_probs(l: float):
+    def _get_single_line_probs(ln: float):
         p_u, p_p, p_o = 0.0, 0.0, 0.0
         for k, p in enumerate(pmf):
-            if k < l:
+            if k < ln:
                 p_u += p
-            elif k > l:
+            elif k > ln:
                 p_o += p
             else:
                 p_p += p
         return p_o, p_p, p_u
 
     lines = split_asian_line(line)
-    results = [_get_single_line_probs(l) for l in lines]
+    results = [_get_single_line_probs(ln) for ln in lines]
 
     avg_over = sum(r[0] for r in results) / len(results)
     avg_push = sum(r[1] for r in results) / len(results)

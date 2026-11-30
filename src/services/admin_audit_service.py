@@ -4,25 +4,25 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any, Dict, List, Optional
-from sqlalchemy.orm import Session
+from typing import Any
+
 from sqlalchemy import desc
+from sqlalchemy.orm import Session
 
 from src.core.domain import AdminAuditLog
-from src.schemas.admin import AuditLogCreate, AuditLogOut
 
 
 def log_admin_action(
     db: Session,
     action: str,
-    target_table: Optional[str] = None,
-    record_id: Optional[str] = None,
-    old_values: Optional[Dict[str, Any]] = None,
-    new_values: Optional[Dict[str, Any]] = None,
-    admin_user: Optional[str] = "admin",
-    origin: Optional[str] = "web_admin",
+    target_table: str | None = None,
+    record_id: str | None = None,
+    old_values: dict[str, Any] | None = None,
+    new_values: dict[str, Any] | None = None,
+    admin_user: str | None = "admin",
+    origin: str | None = "web_admin",
     status: str = "success",
-    error_message: Optional[str] = None,
+    error_message: str | None = None,
 ) -> AdminAuditLog:
     """Log an administrative action safely into DB."""
     try:
@@ -70,10 +70,10 @@ def get_audit_logs(
     db: Session,
     page: int = 1,
     page_size: int = 50,
-    action: Optional[str] = None,
-    target_table: Optional[str] = None,
-    record_id: Optional[str] = None,
-) -> List[AdminAuditLog]:
+    action: str | None = None,
+    target_table: str | None = None,
+    record_id: str | None = None,
+) -> list[AdminAuditLog]:
     """Retrieve audit logs with optional filtering."""
     query = db.query(AdminAuditLog)
 

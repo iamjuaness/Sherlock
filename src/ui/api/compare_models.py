@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -68,7 +68,7 @@ class FootballTeamStats(BaseModel):
     throw_ins: float = Field(0.0, description="Saques de banda por juego")
 
     # Posesión / Pases
-    possession_pct: Optional[float] = Field(None, description="Posesión % (None si ausente)")
+    possession_pct: float | None = Field(None, description="Posesión % (None si ausente)")
     passes_completed: float = Field(0, description="Pases acertados")
     pass_accuracy: float = Field(0, description="Precisión pases %")
     passes_opp_half: float = Field(0, description="Pases acertados campo rival")
@@ -121,8 +121,8 @@ class FootballTeamStats(BaseModel):
 
     # Extra Advanced
     corners_conceded_per_game: float = Field(0.0, description="Corners concedidos por juego")
-    xg_per_game: Optional[float] = Field(None, description="Expected Goals por juego")
-    xga_per_game: Optional[float] = Field(None, description="Expected Goals Against por juego")
+    xg_per_game: float | None = Field(None, description="Expected Goals por juego")
+    xga_per_game: float | None = Field(None, description="Expected Goals Against por juego")
     xg_is_imputed: bool = Field(
         False, description="True si xG no es oficial y fue estimado o imputado"
     )
@@ -142,7 +142,7 @@ class FootballTeamStats(BaseModel):
     number_of_sprints: float = Field(0.0, description="Sprints por juego")
 
     # Rating (NUEVO)
-    avg_rating: Optional[float] = Field(None, description="Rating promedio del equipo")
+    avg_rating: float | None = Field(None, description="Rating promedio del equipo")
 
     # Nuevas variables (Fase de ampliación de stats)
     goals_scored: float = Field(0.0, description="Goles anotados totales")
@@ -359,7 +359,7 @@ class LeagueStats(BaseModel):
     accuracy: float = Field(0.0, description="Precisión de picks histórica de la liga")
     roi: float = Field(0.0, description="ROI histórico de la liga")
     # Per-market win rates (family → hits/total dict serialized as JSON string; parsed internally)
-    market_hit_rates: Dict[str, float] = Field(
+    market_hit_rates: dict[str, float] = Field(
         default_factory=dict, description="Tasa de acierto por mercado {family: rate}"
     )
 
@@ -382,24 +382,24 @@ class FootballOdds(BaseModel):
     dc_12: float | None = Field(None, gt=1.0)
 
     goals_lines: list[float] = [1.5, 2.5, 3.5, 4.5]
-    goals_over_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
-    goals_under_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
+    goals_over_odds: dict[str, float | None] = Field(default_factory=dict)
+    goals_under_odds: dict[str, float | None] = Field(default_factory=dict)
 
     corners_lines: list[float] = [7.5, 8.5, 9.5, 10.5]
-    corners_over_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
-    corners_under_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
+    corners_over_odds: dict[str, float | None] = Field(default_factory=dict)
+    corners_under_odds: dict[str, float | None] = Field(default_factory=dict)
 
     cards_lines: list[float] = [2.5, 3.5, 4.5, 5.5]
-    cards_over_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
-    cards_under_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
+    cards_over_odds: dict[str, float | None] = Field(default_factory=dict)
+    cards_under_odds: dict[str, float | None] = Field(default_factory=dict)
 
     shots_lines: list[float] = [21.5, 22.5, 23.5, 24.5]
-    shots_over_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
-    shots_under_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
+    shots_over_odds: dict[str, float | None] = Field(default_factory=dict)
+    shots_under_odds: dict[str, float | None] = Field(default_factory=dict)
 
     shots_target_lines: list[float] = [7.5, 8.5, 9.5, 10.5]
-    shots_target_over_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
-    shots_target_under_odds: Dict[str, Optional[float]] = Field(default_factory=dict)
+    shots_target_over_odds: dict[str, float | None] = Field(default_factory=dict)
+    shots_target_under_odds: dict[str, float | None] = Field(default_factory=dict)
 
     bookmaker: str = ""
 
@@ -407,7 +407,7 @@ class FootballOdds(BaseModel):
     # Shape: { "betano": {...normalizado...}, "betplay": {...} }
     # Si viene poblado, compare_teams_football() en main.py calcula la
     # mejor cuota por mercado/línea ANTES de correr el motor de picks.
-    sources: Optional[Dict[str, dict]] = Field(default=None)
+    sources: dict[str, dict] | None = Field(default=None)
 
 
 class FootballCompareRequest(BaseModel):
@@ -417,9 +417,9 @@ class FootballCompareRequest(BaseModel):
         extra="allow",
     )
 
-    id: Optional[str] = None
-    analysis_id: Optional[str] = None
-    date: Optional[str] = None
+    id: str | None = None
+    analysis_id: str | None = None
+    date: str | None = None
 
     home: FootballTeamStats
     away: FootballTeamStats
@@ -430,7 +430,7 @@ class FootballCompareRequest(BaseModel):
     user_context: str = Field(
         default="", description="Contexto adicional proporcionado por el usuario sobre los equipos"
     )
-    match_date: Optional[str] = Field(
+    match_date: str | None = Field(
         default=None,
         description="Fecha del partido (YYYY-MM-DD). A partir del 2026-01-01 las stats son generales (sin segmentación por localía).",
     )
@@ -442,8 +442,8 @@ class FootballCompareRequest(BaseModel):
         default=False,
         description="Si es True, recalcula las stats de cada equipo (local/visitante) desde la BD, solo con partidos de la misma temporada anteriores a match_date.",
     )
-    season_id: Optional[Any] = Field(default=None, description="ID de temporada SofaScore del partido")
-    season_year: Optional[str] = Field(default=None, description="Temporada, p. ej. '2025/2026'")
+    season_id: Any | None = Field(default=None, description="ID de temporada SofaScore del partido")
+    season_year: str | None = Field(default=None, description="Temporada, p. ej. '2025/2026'")
 
 
 # ───────────────────────────────────────────────────────────────
@@ -455,126 +455,126 @@ class ValueIndicator(BaseModel):
 
     # Probabilidades
     model_prob: float  # Raw Poisson/Bayesian prob
-    calibrated_prob: Optional[float] = None
-    implied_prob: Optional[float] = None  # 1/odds (raw)
-    implied_prob_no_vig: Optional[float] = None  # Fair market prob
+    calibrated_prob: float | None = None
+    implied_prob: float | None = None  # 1/odds (raw)
+    implied_prob_no_vig: float | None = None  # Fair market prob
 
     # Métricas de Valor
     edge: float = 0.0  # Diferencia de prob (legacy/display)
     edge_ev: float = 0.0  # Expected Value real: (cal_prob * odds) - 1
-    fair_odds: Optional[float] = None
+    fair_odds: float | None = None
 
     # Status y Calidad
     is_value: bool = False
     rating: str = "N/A"
-    quality_score: Optional[int] = None
-    strategic_score: Optional[int] = None
-    stat_support: Optional[float] = None
-    proj_support: Optional[float] = None
-    data_quality_score: Optional[float] = None
+    quality_score: int | None = None
+    strategic_score: int | None = None
+    stat_support: float | None = None
+    proj_support: float | None = None
+    data_quality_score: float | None = None
 
     # League Reliability
-    league_reliability_score: Optional[float] = None
-    league_reliability_penalty: Optional[float] = None
+    league_reliability_score: float | None = None
+    league_reliability_penalty: float | None = None
 
     # Clasificación de Mercado
-    market_confidence_tier: Optional[str] = None
-    market_variance_tier: Optional[str] = None
+    market_confidence_tier: str | None = None
+    market_variance_tier: str | None = None
 
     # Flags de Decisión
     is_publishable: bool = False
     is_underdog: bool = False
-    success: Optional[bool | str] = None
-    display_score: Optional[float] = None
-    push_prob: Optional[float] = None
+    success: bool | str | None = None
+    display_score: float | None = None
+    push_prob: float | None = None
 
     # Staking
-    kelly_fraction: Optional[float] = None
-    sample_size_weight: Optional[float] = None
+    kelly_fraction: float | None = None
+    sample_size_weight: float | None = None
     is_blacklisted: bool = False
-    stake_units: Optional[float] = None
+    stake_units: float | None = None
 
     # ── Snapshot e inmutabilidad temporal ──
-    pick_id: Optional[str] = None
-    predicted_at_utc: Optional[str] = None
-    model_prob_raw: Optional[float] = None
-    calibration_version: Optional[str] = None
+    pick_id: str | None = None
+    predicted_at_utc: str | None = None
+    model_prob_raw: float | None = None
+    calibration_version: str | None = None
 
     # ── NUEVO: line shopping — casa que ofrece la mejor cuotas para este pick ──
-    bookmaker: Optional[str] = None
+    bookmaker: str | None = None
 
     # ── Frecuencia real / Hit Rate empírico (% de partidos donde se dio el pick) ──
-    home_team: Optional[str] = None
-    away_team: Optional[str] = None
-    home_hit_rate: Optional[float] = None
-    away_hit_rate: Optional[float] = None
-    home_bayesian_ewma_hit_rate: Optional[float] = None
-    away_bayesian_ewma_hit_rate: Optional[float] = None
-    home_trend_label: Optional[str] = None
-    away_trend_label: Optional[str] = None
-    home_trend_delta_pp: Optional[float] = None
-    away_trend_delta_pp: Optional[float] = None
-    home_hits: Optional[int] = None
-    home_matches_count: Optional[int] = None
-    away_hits: Optional[int] = None
-    away_matches_count: Optional[int] = None
-    empirical_hit_rate: Optional[float] = None
-    h2h_hit_rate: Optional[float] = None
-    h2h_raw_hit_rate: Optional[float] = None
-    hit_rate_samples: Optional[int] = None
-    h2h_samples: Optional[int] = None
-    h2h_hits: Optional[int] = None
-    h2h_matches: Optional[List[Dict[str, Any]]] = None
+    home_team: str | None = None
+    away_team: str | None = None
+    home_hit_rate: float | None = None
+    away_hit_rate: float | None = None
+    home_bayesian_ewma_hit_rate: float | None = None
+    away_bayesian_ewma_hit_rate: float | None = None
+    home_trend_label: str | None = None
+    away_trend_label: str | None = None
+    home_trend_delta_pp: float | None = None
+    away_trend_delta_pp: float | None = None
+    home_hits: int | None = None
+    home_matches_count: int | None = None
+    away_hits: int | None = None
+    away_matches_count: int | None = None
+    empirical_hit_rate: float | None = None
+    h2h_hit_rate: float | None = None
+    h2h_raw_hit_rate: float | None = None
+    hit_rate_samples: int | None = None
+    h2h_samples: int | None = None
+    h2h_hits: int | None = None
+    h2h_matches: list[dict[str, Any]] | None = None
 
     # ── Reglas de pick: True si fue bloqueado por una regla estadística o de correlación ──
     is_rule_blocked: bool = False
     correlation_blocked: bool = False
-    rule_blocked_reason: Optional[str] = None
+    rule_blocked_reason: str | None = None
     correlation_penalty_applied: bool = False
-    correlation_penalty_reason: Optional[str] = None
+    correlation_penalty_reason: str | None = None
 
     # ── Elegibilidad: registro INMUTABLE de bloqueos ──────────────────────
     # `eligibility_hard_blocks` solo crece. Cualquier recálculo posterior de
     # `is_publishable` arrastra estos motivos, así que un pick bloqueado no
     # puede volver a publicarse. Antes el bloqueo se perdía al recalcular.
-    eligibility_hard_blocks: List[str] = Field(default_factory=list)
-    eligibility_soft_failures: List[str] = Field(default_factory=list)
-    eligibility_reasons: List[str] = Field(default_factory=list)
-    eligibility_policy_version: Optional[str] = None
+    eligibility_hard_blocks: list[str] = Field(default_factory=list)
+    eligibility_soft_failures: list[str] = Field(default_factory=list)
+    eligibility_reasons: list[str] = Field(default_factory=list)
+    eligibility_policy_version: str | None = None
 
     # ── Nueva Arquitectura: Trazabilidad Completa (Fase 13) ───────────────
     # Taxonomía canónica de mercado
-    market_family: Optional[str] = None  # goals | btts | result | corners | cards | shots | ...
-    market_side: Optional[str] = None  # over | under | yes | no | home | away | draw | ...
-    line_bucket: Optional[str] = None  # low_0_5_1_5 | core_2_5 | high_3_5 | no_line | ...
-    segment_key: Optional[str] = None  # league:X|family:Y|side:Z|bucket:W
+    market_family: str | None = None  # goals | btts | result | corners | cards | shots | ...
+    market_side: str | None = None  # over | under | yes | no | home | away | draw | ...
+    line_bucket: str | None = None  # low_0_5_1_5 | core_2_5 | high_3_5 | no_line | ...
+    segment_key: str | None = None  # league:X|family:Y|side:Z|bucket:W
 
     # Probabilidades desglosadas por etapa del pipeline
-    final_prob: Optional[float] = None  # blend calibrado + mercado (la más informada)
-    p_market_no_vig: Optional[float] = None  # prob implícita de mercado sin vig (0-100)
+    final_prob: float | None = None  # blend calibrado + mercado (la más informada)
+    p_market_no_vig: float | None = None  # prob implícita de mercado sin vig (0-100)
 
     # Edge desglosado (raw → calibrado → final)
-    edge_raw: Optional[float] = None  # edge con prob. Poisson cruda
-    edge_calibrated: Optional[float] = None  # edge con prob. calibrada (curva jerárquica)
-    edge_final: Optional[float] = None  # edge con prob. final (blend mercado)
+    edge_raw: float | None = None  # edge con prob. Poisson cruda
+    edge_calibrated: float | None = None  # edge con prob. calibrada (curva jerárquica)
+    edge_final: float | None = None  # edge con prob. final (blend mercado)
 
     # Gobernanza de segmento
-    segment_status: Optional[str] = None  # active | watch | reduced | blocked | experimental
-    drift_score: Optional[float] = None  # score de drift del segmento (0-1)
-    governance_multiplier: Optional[float] = None  # factor aplicado al stake por gobernanza [0-1]
-    min_edge_add: Optional[float] = (
+    segment_status: str | None = None  # active | watch | reduced | blocked | experimental
+    drift_score: float | None = None  # score de drift del segmento (0-1)
+    governance_multiplier: float | None = None  # factor aplicado al stake por gobernanza [0-1]
+    min_edge_add: float | None = (
         None  # incremento mínimo de edge requerido por gobernanza (en pp)
     )
 
     # Componentes de fiabilidad
-    reliability_components: Dict[str, float] = Field(default_factory=dict)
+    reliability_components: dict[str, float] = Field(default_factory=dict)
 
 
 class StatComparison(BaseModel):
     label: str
     key: str
-    home_value: Optional[float] = None
-    away_value: Optional[float] = None
+    home_value: float | None = None
+    away_value: float | None = None
     advantage: str  # "home" | "away" | "even"
 
 
@@ -582,30 +582,30 @@ class ProjectedLine(BaseModel):
     label: str
     value: float
     type: str  # 'goals', 'corners', 'cards','btts'
-    prob: Optional[float] = None  # Probabilidad (0-100)
+    prob: float | None = None  # Probabilidad (0-100)
 
 
 class CompareResponse(BaseModel):
     sport: str
     home_name: str
     away_name: str
-    h_lam: Optional[float] = None
-    a_lam: Optional[float] = None
-    h_corners_lam: Optional[float] = None
-    a_corners_lam: Optional[float] = None
-    h_cards_lam: Optional[float] = None
-    a_cards_lam: Optional[float] = None
-    h_fouls_lam: Optional[float] = None
-    a_fouls_lam: Optional[float] = None
-    h_offsides_lam: Optional[float] = None
-    a_offsides_lam: Optional[float] = None
-    most_probable_score: Optional[str] = None
-    mps_confidence: Optional[float] = None  # Probabilidad acumulada del marcador y vecinos (±1 gol)
+    h_lam: float | None = None
+    a_lam: float | None = None
+    h_corners_lam: float | None = None
+    a_corners_lam: float | None = None
+    h_cards_lam: float | None = None
+    a_cards_lam: float | None = None
+    h_fouls_lam: float | None = None
+    a_fouls_lam: float | None = None
+    h_offsides_lam: float | None = None
+    a_offsides_lam: float | None = None
+    most_probable_score: str | None = None
+    mps_confidence: float | None = None  # Probabilidad acumulada del marcador y vecinos (±1 gol)
     comparisons: list[StatComparison]
     values: list[ValueIndicator]
     projected_lines: list[ProjectedLine] = []
     summary: str
-    llm_analysis: Optional[str] = None
+    llm_analysis: str | None = None
 
 
 # ───────────────────────────────────────────────────────────────

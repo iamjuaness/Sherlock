@@ -16,7 +16,6 @@ import sqlite3
 import sys
 from pathlib import Path
 
-
 # ---------------------------------------------------------------------------
 # Consultas representativas de la UI a verificar.
 # Ajusta los valores de ejemplo (ej. 'Premier League') si tu BD tiene otras ligas.

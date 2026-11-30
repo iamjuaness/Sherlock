@@ -5,14 +5,16 @@ plus exact categorical market probability normalization.
 """
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Dict, Optional, Sequence, Union
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
 import numpy as np
 
 if TYPE_CHECKING:  # sklearn tarda ~1.5 s en importar: se carga solo al ajustar un calibrador
     from sklearn.linear_model import LogisticRegression
 
 
-def normalize_categorical_market(prob_dict: Dict[str, float], epsilon: float = 1e-9) -> Dict[str, float]:
+def normalize_categorical_market(prob_dict: dict[str, float], epsilon: float = 1e-9) -> dict[str, float]:
     """
     Guarantees that any exhaustive and mutually exclusive set of event outcomes
     (e.g., {'home': p1, 'draw': p2, 'away': p3} or {'over': p1, 'under': p2})
@@ -40,7 +42,7 @@ class PlattCalibrator:
 
     def __init__(self, epsilon: float = 1e-6):
         self.epsilon = epsilon
-        self.model: Optional[LogisticRegression] = None
+        self.model: LogisticRegression | None = None
         self._is_fitted = False
 
     def _to_logit(self, p: np.ndarray) -> np.ndarray:
@@ -63,7 +65,7 @@ class PlattCalibrator:
         self._is_fitted = True
         return self
 
-    def predict_proba(self, probs: Union[float, Sequence[float], np.ndarray]) -> np.ndarray:
+    def predict_proba(self, probs: float | Sequence[float] | np.ndarray) -> np.ndarray:
         p_arr = np.atleast_1d(np.asarray(probs, dtype=np.float64))
         if not self._is_fitted or self.model is None:
             # Identity fallback if not fitted
@@ -74,7 +76,7 @@ class PlattCalibrator:
         calibrated = self.model.predict_proba(logits)[:, 1]
         return np.clip(calibrated, 0.0, 1.0)
 
-    def predict(self, probs: Union[float, Sequence[float], np.ndarray]) -> np.ndarray:
+    def predict(self, probs: float | Sequence[float] | np.ndarray) -> np.ndarray:
         return self.predict_proba(probs)
 
 
@@ -107,7 +109,7 @@ class IsotonicCalibrator:
         self._is_fitted = True
         return self
 
-    def predict_proba(self, probs: Union[float, Sequence[float], np.ndarray]) -> np.ndarray:
+    def predict_proba(self, probs: float | Sequence[float] | np.ndarray) -> np.ndarray:
         p_arr = np.atleast_1d(np.asarray(probs, dtype=np.float64))
         if not self._is_fitted:
             return np.clip(p_arr, self.y_min, self.y_max)
@@ -115,6 +117,6 @@ class IsotonicCalibrator:
         calibrated = self.model.predict(p_arr)
         return np.clip(calibrated, self.y_min, self.y_max)
 
-    def predict(self, probs: Union[float, Sequence[float], np.ndarray]) -> np.ndarray:
+    def predict(self, probs: float | Sequence[float] | np.ndarray) -> np.ndarray:
         return self.predict_proba(probs)
 

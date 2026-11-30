@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field, ConfigDict
+from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field
 
 # ---------------------------------------------------------------------------
 # Base & Pagination
@@ -18,7 +18,7 @@ class PaginationMeta(BaseModel):
     total_pages: int
     has_next: bool
     has_prev: bool
-    warning: Optional[str] = None
+    warning: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -28,29 +28,29 @@ class PaginationMeta(BaseModel):
 class AuditLogOut(BaseModel):
     id: str
     timestamp: datetime
-    admin_user: Optional[str] = None
+    admin_user: str | None = None
     action: str
-    target_table: Optional[str] = None
-    record_id: Optional[str] = None
-    old_values: Optional[str] = None
-    new_values: Optional[str] = None
-    origin: Optional[str] = None
+    target_table: str | None = None
+    record_id: str | None = None
+    old_values: str | None = None
+    new_values: str | None = None
+    origin: str | None = None
     status: str
-    error_message: Optional[str] = None
+    error_message: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class AuditLogCreate(BaseModel):
-    admin_user: Optional[str] = "admin"
+    admin_user: str | None = "admin"
     action: str
-    target_table: Optional[str] = None
-    record_id: Optional[str] = None
-    old_values: Optional[Dict[str, Any]] = None
-    new_values: Optional[Dict[str, Any]] = None
-    origin: Optional[str] = "web_admin"
+    target_table: str | None = None
+    record_id: str | None = None
+    old_values: dict[str, Any] | None = None
+    new_values: dict[str, Any] | None = None
+    origin: str | None = "web_admin"
     status: str = "success"
-    error_message: Optional[str] = None
+    error_message: str | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -76,11 +76,11 @@ class DashboardKPIs(BaseModel):
     avg_edge: float          # Average model edge
     yield_rate: float        # Equal to ROI
     avg_kelly: float         # Average Kelly fraction
-    clv: Optional[float] = None
+    clv: float | None = None
     net_profit_adjusted: float = 0.0     # Sum profit/loss assuming flat stake = 1.0
     yield_rate_adjusted: float = 0.0     # Yield assuming flat stake = 1.0
     units_staked_adjusted: float = 0.0   # Count of resolved picks with flat stake = 1.0
-    avg_clv: Optional[float] = None       # Average CLV percentage across picks with closing odds
+    avg_clv: float | None = None       # Average CLV percentage across picks with closing odds
 
 
 
@@ -97,14 +97,14 @@ class ModelQualityMetrics(BaseModel):
     avg_implied_prob: float
     avg_edge: float
     actual_vs_expected_diff: float
-    brier_score: Optional[float] = None
-    calibration_bands: List[CalibrationBand] = Field(default_factory=list)
+    brier_score: float | None = None
+    calibration_bands: list[CalibrationBand] = Field(default_factory=list)
 
 
 class ChartDataPoint(BaseModel):
     label: str
     value: float
-    extra: Optional[Dict[str, Any]] = None
+    extra: dict[str, Any] | None = None
 
 
 class AccumulatedYieldPoint(BaseModel):
@@ -115,14 +115,14 @@ class AccumulatedYieldPoint(BaseModel):
 
 
 class DashboardChartsData(BaseModel):
-    cumulative_yield: List[AccumulatedYieldPoint] = Field(default_factory=list)
-    roi_by_league: List[ChartDataPoint] = Field(default_factory=list)
-    roi_by_market: List[ChartDataPoint] = Field(default_factory=list)
-    roi_by_team: List[ChartDataPoint] = Field(default_factory=list)
-    performance_by_odds_range: List[ChartDataPoint] = Field(default_factory=list)
-    performance_by_edge_range: List[ChartDataPoint] = Field(default_factory=list)
-    outcome_distribution: Dict[str, int] = Field(default_factory=dict)
-    expected_vs_actual_calibration: List[CalibrationBand] = Field(default_factory=list)
+    cumulative_yield: list[AccumulatedYieldPoint] = Field(default_factory=list)
+    roi_by_league: list[ChartDataPoint] = Field(default_factory=list)
+    roi_by_market: list[ChartDataPoint] = Field(default_factory=list)
+    roi_by_team: list[ChartDataPoint] = Field(default_factory=list)
+    performance_by_odds_range: list[ChartDataPoint] = Field(default_factory=list)
+    performance_by_edge_range: list[ChartDataPoint] = Field(default_factory=list)
+    outcome_distribution: dict[str, int] = Field(default_factory=dict)
+    expected_vs_actual_calibration: list[CalibrationBand] = Field(default_factory=list)
 
 
 class DashboardSummaryOut(BaseModel):
@@ -138,55 +138,56 @@ class DashboardSummaryOut(BaseModel):
 class PickItemOut(BaseModel):
     id: str                   # Analysis ID or Pick synthetic ID
     analysis_id: str
-    match_date: Optional[datetime]
+    match_date: datetime | None
     match_title: str
-    competition: Optional[str]
+    competition: str | None
     market: str
     selection: str
     status: str               # pending, won, lost, push, void, cancelled
     odds: float
     model_prob: float
-    model_prob_raw: Optional[float] = None
-    calibrated_prob: Optional[float] = None
+    model_prob_raw: float | None = None
+    calibrated_prob: float | None = None
     implied_prob: float
     edge: float
     kelly: float
     stake: float
     profit: float
-    roi: Optional[float] = None
-    category: Optional[str] = "Normal"
-    bookmaker: Optional[str] = None
+    roi: float | None = None
+    category: str | None = "Normal"
+    bookmaker: str | None = None
     created_at: datetime
-    updated_at: Optional[datetime] = None
-    closing_odds: Optional[float] = None
-    clv_pct: Optional[float] = None
+    updated_at: datetime | None = None
+    closing_odds: float | None = None
+    clv_pct: float | None = None
     count_in_profitability: bool = True
     needs_recalc: bool = False
     is_blacklisted: bool = False
     is_value: bool = False
     is_publishable: bool = False
     is_underdog: bool = False
+    is_published: bool = False
     # Métricas analíticas (no influyen en si el pick se publica o no)
-    quality_score: Optional[int] = None
-    strategic_score: Optional[int] = None
-    stat_support: Optional[float] = None
-    proj_support: Optional[float] = None
+    quality_score: int | None = None
+    strategic_score: int | None = None
+    stat_support: float | None = None
+    proj_support: float | None = None
 
 
 class PickDetailOut(BaseModel):
     pick: PickItemOut
-    analysis: Dict[str, Any]
-    predictive_context: Dict[str, Any]
-    pre_match_evidence: Dict[str, Any]
-    post_match_audit: Dict[str, Any]
+    analysis: dict[str, Any]
+    predictive_context: dict[str, Any]
+    pre_match_evidence: dict[str, Any]
+    post_match_audit: dict[str, Any]
 
 
 class OperationalFieldsUpdate(BaseModel):
-    competition: Optional[str] = None
-    bookmaker: Optional[str] = None
-    stake_units: Optional[float] = None
-    count_in_profitability: Optional[bool] = None
-    needs_recalc: Optional[bool] = None
+    competition: str | None = None
+    bookmaker: str | None = None
+    stake_units: float | None = None
+    count_in_profitability: bool | None = None
+    needs_recalc: bool | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -224,13 +225,13 @@ class GroupedStatItem(BaseModel):
 class StatsGroupedOut(BaseModel):
     group_by: str
     min_sample: int
-    items: List[GroupedStatItem]
+    items: list[GroupedStatItem]
 
 
 class DataAnomalyItem(BaseModel):
     analysis_id: str
     match_title: str
-    competition: Optional[str]
+    competition: str | None
     anomaly_type: str
     description: str
     severity: str             # low, medium, high
@@ -238,7 +239,7 @@ class DataAnomalyItem(BaseModel):
 
 class StatsAnomaliesOut(BaseModel):
     total_anomalies: int
-    anomalies: List[DataAnomalyItem]
+    anomalies: list[DataAnomalyItem]
 
 
 # ---------------------------------------------------------------------------
@@ -250,11 +251,12 @@ class ColumnSchemaInfo(BaseModel):
     type: str
     nullable: bool
     primary_key: bool
-    default_value: Optional[str] = None
+    default_value: str | None = None
     is_foreign_key: bool = False
-    foreign_target: Optional[str] = None
+    foreign_target: str | None = None
     is_indexed: bool = False
-    description: Optional[str] = None
+    editable: bool = False
+    options: list[str] | None = None
 
 
 class DatabaseTableInfo(BaseModel):
@@ -262,22 +264,30 @@ class DatabaseTableInfo(BaseModel):
     approx_rows: int
     description: str
     columns_count: int
+    editable: bool = True
 
 
 class DatabaseTableSchema(BaseModel):
     table_name: str
     description: str
     approx_rows: int
-    columns: List[ColumnSchemaInfo]
+    columns: list[ColumnSchemaInfo]
+    editable: bool = True
+    indexes: list[dict[str, Any]] = []
+    ddl: str | None = None
 
 
 class DatabaseRowsOut(BaseModel):
     table_name: str
-    columns: List[ColumnSchemaInfo]
-    rows: List[Dict[str, Any]]
+    columns: list[ColumnSchemaInfo]
+    rows: list[dict[str, Any]]
     pagination: PaginationMeta
 
 
+class DatabaseQuery(BaseModel):
+    sql: str
+
+
 class DatabaseRowUpdate(BaseModel):
-    updates: Dict[str, Any]
-    reason: Optional[str] = None
+    updates: dict[str, Any]
+    reason: str | None = None

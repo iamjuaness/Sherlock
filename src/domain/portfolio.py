@@ -10,8 +10,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     # Importación tardía para evitar dependencias circulares con compare.py
@@ -48,25 +47,25 @@ class PredictionRecord:
     publishable: bool
     eligibility_decision: str
 
-    settlement_timestamp: Optional[str] = None
-    market_line: Optional[float] = None
-    line_bucket: Optional[str] = None
-    odds_open: Optional[float] = None
-    odds_close: Optional[float] = None
-    market_prob_no_vig: Optional[float] = None
+    settlement_timestamp: str | None = None
+    market_line: float | None = None
+    line_bucket: str | None = None
+    odds_open: float | None = None
+    odds_close: float | None = None
+    market_prob_no_vig: float | None = None
 
-    block_reasons: List[str] = field(default_factory=list)
+    block_reasons: list[str] = field(default_factory=list)
     data_quality_score: float = 1.0
     reliability_score: float = 1.0
-    reliability_components: Dict[str, float] = field(default_factory=dict)
+    reliability_components: dict[str, float] = field(default_factory=dict)
     calibration_version: str = "v1"
     policy_version: str = "v1"
     model_version: str = "v1"
-    outcome: Optional[str] = None
-    profit_units: Optional[float] = None
+    outcome: str | None = None
+    profit_units: float | None = None
     legacy_selected_only: bool = False
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "analysis_id": self.analysis_id,
             "match_id": self.match_id,
@@ -110,7 +109,7 @@ class PredictionRecord:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "PredictionRecord":
+    def from_dict(cls, data: dict[str, Any]) -> PredictionRecord:
         return cls(
             analysis_id=data["analysis_id"],
             match_id=data["match_id"],
@@ -155,10 +154,10 @@ class PredictionRecord:
 
 
 def filter_selected_portfolio(
-    records: List[PredictionRecord],
+    records: list[PredictionRecord],
     max_total_exposure: float = 0.25,
     min_stake_threshold: float = 0.005,
-) -> List[PredictionRecord]:
+) -> list[PredictionRecord]:
     """
     Filtra y escala la cartera seleccionada resolviendo la exposición simultánea.
 
@@ -179,7 +178,7 @@ def filter_selected_portfolio(
         return candidates
 
     scale = max_total_exposure / total_stake
-    selected: List[PredictionRecord] = []
+    selected: list[PredictionRecord] = []
 
     for r in candidates:
         scaled_stake = round(r.stake_final * scale, 5)
@@ -196,7 +195,7 @@ def filter_selected_portfolio(
 
 
 
-def _correlated_exposure(candidates: List[Any], default_rho: float = 0.15) -> float:
+def _correlated_exposure(candidates: list[Any], default_rho: float = 0.15) -> float:
     """Riesgo efectivo del libro del partido: sqrt(k' R k), con k = kelly_fraction por pick.
 
     R sale de data/market_correlation.json (misma clave que el filtro de correlación). Pares sin
@@ -226,10 +225,10 @@ def _correlated_exposure(candidates: List[Any], default_rho: float = 0.15) -> fl
 
 
 def apply_portfolio_exposure_cap(
-    value_indicators: "List[ValueIndicator]",
+    value_indicators: list[ValueIndicator],
     max_total_exposure: float = 0.25,
     min_stake_threshold: float = 0.5,
-) -> "List[ValueIndicator]":
+) -> list[ValueIndicator]:
     """
     Aplica Simultaneous Kelly Scaling sobre una lista de ValueIndicator publicables.
 

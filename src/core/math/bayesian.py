@@ -3,7 +3,8 @@ Empirical Bayes and conjugate Gamma-Poisson inference for rate parameters.
 """
 from __future__ import annotations
 
-from typing import Sequence, Tuple
+from collections.abc import Sequence
+
 import numpy as np
 
 
@@ -11,11 +12,11 @@ def fit_gamma_prior_from_league(
     historical_series: Sequence[float],
     min_samples: int = 5,
     epsilon: float = 1e-9,
-) -> Tuple[float, float]:
+) -> tuple[float, float]:
     """
     Fits Gamma prior (alpha, beta) using Empirical Bayes (method of moments)
     from historical team series of counts or rates per game.
-    
+
     If var > mean:
         beta = mean / (var - mean)
         alpha = mean * beta

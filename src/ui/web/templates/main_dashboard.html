@@ -316,6 +316,23 @@
         color: var(--sx-text-2);
         margin-top: 0.3rem;
       }
+      .sx-day { width: min(900px, 94vw); max-height: 86vh; padding: 0; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 12px; background: #111721; color: #e6edf6; overscroll-behavior: contain; }
+      .sx-day::backdrop { background: rgba(0, 0, 0, 0.7); }
+      .sx-day__head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; background: #111721; border-bottom: 1px solid rgba(148, 163, 184, 0.14); }
+      .sx-day__head h3 { margin: 0; }
+      .sx-day__close { background: none; border: 0; color: #9aa7b8; font-size: 1.5rem; cursor: pointer; }
+      .sx-day__body { padding: 0 1.25rem 1.25rem; }
+      .sx-day__league { margin-top: 0.75rem; border: 1px solid rgba(148, 163, 184, 0.14); border-radius: 8px; padding: 0.6rem 0.8rem; }
+      .sx-day__league summary { display: flex; flex-wrap: wrap; gap: 0.75rem; cursor: pointer; font-weight: 600; }
+      .sx-day__league summary strong { margin-left: auto; }
+      .sx-day__muted { color: #9aa7b8; font-weight: 400; font-size: 0.82rem; }
+      .sx-day__match { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: baseline; margin-top: 0.75rem; }
+      .sx-day__match a { color: #22d3ee; text-decoration: none; }
+      .sx-day__table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+      .sx-day__table td { padding: 0.35rem 0.5rem 0.35rem 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); }
+      .sx-day__table td:first-child { width: 45%; }
+      .sx-day__pick { margin-left: 0.5rem; background: transparent; color: inherit; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 6px; color-scheme: dark; }
+
       .sx-pos {
         color: var(--sx-pos) !important;
       }
@@ -741,7 +758,10 @@
             <div class="sx-card">
               <div class="sx-card__head">
                 <div class="sx-card__title">📈 Unidades acumuladas</div>
-                <div class="sx-card__hint">Barras = resultado diario</div>
+                <div class="sx-card__hint">
+                  Barras = resultado diario · clic en un día para ver el detalle
+                  <input type="date" class="sx-day__pick" aria-label="Ver detalle de un día" onchange="if (this.value) openDayDetail(this.value)" />
+                </div>
               </div>
               <div class="sx-chart sx-chart--tall" id="wrap-daily">
                 <canvas id="dailyProfitChart"></canvas>
@@ -872,6 +892,14 @@
         </div>
       </div>
     </div>
+
+    <dialog id="day-dialog" class="sx-day" aria-labelledby="day-title">
+      <div class="sx-day__head">
+        <h3 id="day-title">Detalle del día</h3>
+        <form method="dialog"><button class="sx-day__close" aria-label="Cerrar">✕</button></form>
+      </div>
+      <div class="sx-day__body" id="day-body"></div>
+    </dialog>
 
     <script src="/static/js/dashboard_main.js?v={{ js_version }}"></script>
   </body>

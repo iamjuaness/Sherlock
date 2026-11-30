@@ -1,6 +1,4 @@
-import pytest
-from src.core.pick_rules_engine import evaluate_pick_rules, StatSource
-from src.domain.eligibility import is_hard_blocked, BlockReason, record_hard_block
+from src.domain.eligibility import BlockReason, is_hard_blocked, record_hard_block
 
 
 def test_rule_block_persistence_on_recalculate():

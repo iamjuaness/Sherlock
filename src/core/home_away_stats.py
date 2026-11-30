@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func
-
 from src.core.domain import AnalysisHistory, Sport
 from src.core.season_resolver import same_season, season_key
 from src.domain.temporal import TemporalCutoff

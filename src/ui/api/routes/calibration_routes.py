@@ -175,8 +175,8 @@ def delete_calibration(version: str):
 def create_calibration(req: CreateReq):
     try:
         d = date.fromisoformat(req.until_date)
-    except ValueError:
-        raise HTTPException(status_code=422, detail="until_date debe ser YYYY-MM-DD")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="until_date debe ser YYYY-MM-DD") from exc
     if d > date.today():
         raise HTTPException(status_code=422, detail="La fecha no puede ser futura")
     return _start("create", {"until_date": req.until_date, "recalc": req.recalc})

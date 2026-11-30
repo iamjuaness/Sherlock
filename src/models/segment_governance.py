@@ -7,9 +7,6 @@ from __future__ import annotations
 import json
 from enum import Enum
 from pathlib import Path
-from typing import Dict, Optional
-
-from src.domain.market_taxonomy import market_group_key
 
 
 class StrEnum(str, Enum):
@@ -25,14 +22,14 @@ class SegmentStatus(StrEnum):
     EXPERIMENTAL = "experimental"
 
 
-def load_governance_config(config_path: str = "data/segment_governance.json") -> Dict[str, SegmentStatus]:
+def load_governance_config(config_path: str = "data/segment_governance.json") -> dict[str, SegmentStatus]:
     """Carga la configuración persistida de gobernanza de segmentos."""
     path = Path(config_path)
     if not path.exists():
         return {}
 
     try:
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
             segments = data.get("segments", {})
             res = {}
@@ -47,10 +44,10 @@ def load_governance_config(config_path: str = "data/segment_governance.json") ->
 
 
 def evaluate_segment_status(
-    league: Optional[str],
+    league: str | None,
     market_family: str,
     side: str,
-    line_bucket: Optional[str],
+    line_bucket: str | None,
     effective_n: float,
     calibration_gap_abs: float = 0.0,
     recent_clv: float = 0.0,
@@ -58,7 +55,6 @@ def evaluate_segment_status(
     config_path: str = "data/segment_governance.json",
 ) -> SegmentStatus:
     """Evalúa el estado de gobernanza de un segmento según evidencia y configuración manual de seguridad."""
-    seg_key = market_group_key(league, market_family, side, line_bucket)
 
     # 1. Check override manual/config de seguridad
     configured_states = load_governance_config(config_path)

@@ -1,4 +1,3 @@
-import pytest
 from src.models.joint_match_distribution import (
     derive_joint_match_probabilities,
     guardrail_away_win_recommendation,

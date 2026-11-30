@@ -22,9 +22,9 @@ Sin dependencias externas (solo stdlib) para que sea trivialmente testeable.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Iterable, Mapping, Sequence
 
 # Tolerancia para comparar líneas en coma flotante (2.25 puede llegar como 2.2499999)
 _EPS = 1e-9
@@ -323,8 +323,7 @@ class ReturnDistribution:
 
     # ── construcción ────────────────────────────────────────────────
     @classmethod
-    def from_map(cls, odds: float, probs: Mapping[Outcome | str, float]) -> "ReturnDistribution":
-        get = lambda k: float(probs.get(k, probs.get(Outcome(k), 0.0)) or 0.0)  # noqa: E731
+    def from_map(cls, odds: float, probs: Mapping[Outcome | str, float]) -> ReturnDistribution:
         norm = {}
         for key, val in probs.items():
             k = key.value if isinstance(key, Outcome) else str(key)
@@ -339,7 +338,7 @@ class ReturnDistribution:
         )
 
     @classmethod
-    def simple(cls, odds: float, p_win: float, p_push: float = 0.0) -> "ReturnDistribution":
+    def simple(cls, odds: float, p_win: float, p_push: float = 0.0) -> ReturnDistribution:
         """
         Mercado sin líneas de cuarto: solo win / push / loss.
 
@@ -574,7 +573,7 @@ def settle_pick(
 # único para que la calibración y el ROI usen la MISMA definición de acierto,
 # en lugar de dos escalas paralelas que pueden divergir.
 
-_LEGACY_OUTCOME_MAP: dict[object, "Outcome"] = {
+_LEGACY_OUTCOME_MAP: dict[object, Outcome] = {
     True: Outcome.WIN,
     False: Outcome.LOSS,
     "half_win": Outcome.HALF_WIN,

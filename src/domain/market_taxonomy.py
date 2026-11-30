@@ -3,7 +3,6 @@ import re
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 
 
 class StrEnum(str, Enum):
@@ -44,11 +43,11 @@ class MarketSide(StrEnum):
 class MarketKey:
     family: str
     side: str
-    line: Optional[float]
-    line_bucket: Optional[str]
+    line: float | None
+    line_bucket: str | None
 
 
-DEFAULT_LINE_BUCKETS: Dict[str, List[Tuple[Optional[float], Optional[float], str]]] = {
+DEFAULT_LINE_BUCKETS: dict[str, list[tuple[float | None, float | None, str]]] = {
     "goals": [
         (None, 1.75, "low_0_5_1_5"),
         (1.75, 2.75, "core_2_5"),
@@ -78,13 +77,13 @@ DEFAULT_LINE_BUCKETS: Dict[str, List[Tuple[Optional[float], Optional[float], str
 }
 
 
-def load_line_buckets(config_path: Optional[str] = None) -> Dict[str, List[Tuple[Optional[float], Optional[float], str]]]:
+def load_line_buckets(config_path: str | None = None) -> dict[str, list[tuple[float | None, float | None, str]]]:
     """Carga bandas de línea desde un archivo JSON si existe, o retorna las predeterminadas."""
     if config_path:
         path = Path(config_path)
         if path.exists():
             try:
-                with open(path, "r", encoding="utf-8") as f:
+                with open(path, encoding="utf-8") as f:
                     data = json.load(f)
                     buckets = {}
                     for fam, entries in data.items():
@@ -172,7 +171,7 @@ def normalize_market_family(raw: str) -> str:
     return MarketFamily.GENERIC
 
 
-def normalize_market_side(raw: str, family: Optional[str] = None) -> str:
+def normalize_market_side(raw: str, family: str | None = None) -> str:
     """Normaliza el lado del mercado (side) a su representación canónica."""
     if not raw:
         return MarketSide.GENERIC
@@ -223,7 +222,7 @@ def normalize_market_side(raw: str, family: Optional[str] = None) -> str:
     return MarketSide.GENERIC
 
 
-def extract_market_line(raw: str) -> Optional[float]:
+def extract_market_line(raw: str) -> float | None:
     """Extrae el número de línea flotante (e.g. 2.5, 3.5) de un texto de mercado o selección."""
     if not raw:
         return None
@@ -239,7 +238,7 @@ def extract_market_line(raw: str) -> Optional[float]:
 CATEGORICAL_FAMILIES = {MarketFamily.RESULT, MarketFamily.DOUBLE_CHANCE, MarketFamily.BTTS, "result", "double_chance", "btts", "doublechance"}
 
 
-def line_bucket_for(family: str, line: Optional[float], config_path: Optional[str] = None) -> Optional[str]:
+def line_bucket_for(family: str, line: float | None, config_path: str | None = None) -> str | None:
     """Determina la banda de línea (line_bucket) para una familia y número de línea dado."""
     if line is None or family in CATEGORICAL_FAMILIES:
         return "no_line"
@@ -259,7 +258,7 @@ def line_bucket_for(family: str, line: Optional[float], config_path: Optional[st
     return f"line_{str(line).replace('.', '_')}"
 
 
-def parse_market(raw_market: str, raw_selection: Optional[str] = None, config_path: Optional[str] = None) -> MarketKey:
+def parse_market(raw_market: str, raw_selection: str | None = None, config_path: str | None = None) -> MarketKey:
     """Parsea un texto de mercado y selección y devuelve una MarketKey canónica."""
     combined = f"{raw_market or ''} {raw_selection or ''}".strip()
 
@@ -277,7 +276,7 @@ def parse_market(raw_market: str, raw_selection: Optional[str] = None, config_pa
     )
 
 
-def market_group_key(league: Optional[str], family: str, side: str, line_bucket: Optional[str] = None) -> str:
+def market_group_key(league: str | None, family: str, side: str, line_bucket: str | None = None) -> str:
     """Genera la clave canónica del grupo/segmento de mercado."""
     clean_league = (league or "global").strip().lower()
     bucket_str = line_bucket or "no_line"

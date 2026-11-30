@@ -1,23 +1,23 @@
 """Rutas comparator de la API (extraídas de main.py)."""
 
 from __future__ import annotations
+
 import logging
-
 from datetime import datetime
-from fastapi import Depends
-from sqlalchemy.orm import Session
-from src.core.database import get_db
-from src.core.domain import Sport, AnalysisHistory
-from src.ui.api.compare_service import compare_football
-from src.ui.api.compare_models import FootballCompareRequest, CompareResponse
 
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from src.core.database import get_db
+from src.core.domain import AnalysisHistory, Sport
+from src.ui.api.compare_models import CompareResponse, FootballCompareRequest
+from src.ui.api.compare_service import compare_football
 from src.ui.api.shared import (
     _annotate_best_bookmaker,
     _apply_line_shopping,
     _enrich_with_results,
     _sse_stream,
 )
-from fastapi import APIRouter
 
 router = APIRouter()
 

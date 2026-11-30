@@ -6,8 +6,8 @@ Closing Line Value (CLV), combinación ponderada por fiabilidad y guardrails de 
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Dict, Optional, Sequence, Tuple
 
 
 def implied_probability(odds: float) -> float:
@@ -17,7 +17,7 @@ def implied_probability(odds: float) -> float:
     return 1.0 / float(odds)
 
 
-def remove_vig_two_way(odds_a: float, odds_b: float) -> Tuple[float, float]:
+def remove_vig_two_way(odds_a: float, odds_b: float) -> tuple[float, float]:
     """Elimina el margen (vigorish) de un mercado de 2 opciones por método proporcional."""
     if odds_a <= 1.0 or odds_b <= 1.0:
         raise ValueError("Cuotas inválidas para mercado 2-way")
@@ -72,7 +72,7 @@ def remove_vig_power(
     return [p * target_sum / total_pow for p in power_probs]
 
 
-def remove_vig_three_way(home: float, draw: float, away: float) -> Tuple[float, float, float]:
+def remove_vig_three_way(home: float, draw: float, away: float) -> tuple[float, float, float]:
     """Elimina el margen (vigorish) de un mercado 1X2 por método proporcional."""
     if home <= 1.0 or draw <= 1.0 or away <= 1.0:
         raise ValueError("Cuotas inválidas para mercado 3-way")
@@ -91,17 +91,17 @@ class CLVResult:
     close_odds: float
     clv_percent: float  # (close_odds / open_odds - 1) * 100
     clv_log: float      # log(close_prob / open_prob); >0 = batiste el cierre
-    market_prob_open_no_vig: Optional[float] = None
-    market_prob_close_no_vig: Optional[float] = None
-    market_margin_open: Optional[float] = None
-    market_margin_close: Optional[float] = None
+    market_prob_open_no_vig: float | None = None
+    market_prob_close_no_vig: float | None = None
+    market_margin_open: float | None = None
+    market_margin_close: float | None = None
 
 
 def compute_clv(
     open_odds: float,
     close_odds: float,
-    open_opposite_odds: Optional[float] = None,
-    close_opposite_odds: Optional[float] = None,
+    open_opposite_odds: float | None = None,
+    close_opposite_odds: float | None = None,
 ) -> CLVResult:
     """Calcula las métricas de Closing Line Value (CLV)."""
     if open_odds <= 1.0 or close_odds <= 1.0:
@@ -140,7 +140,7 @@ def compute_clv(
 class BlendResult:
     final_prob: float
     reliability_weight: float
-    market_prob: Optional[float]
+    market_prob: float | None
     divergence: float
     divergence_warning: bool
     divergence_blocked: bool
@@ -149,7 +149,7 @@ class BlendResult:
 
 def blend_model_and_market_probability(
     p_calibrated: float,
-    p_market_no_vig: Optional[float],
+    p_market_no_vig: float | None,
     reliability_score: float,
     data_quality_factor: float = 1.0,
     calibration_confidence: float = 1.0,

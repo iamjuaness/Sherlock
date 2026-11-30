@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
 from src.core.math_engine import LeagueMathEngine
+
 
 def test_promedio_corners_ultima_jornada():
     # Simulación de partidos de Champions League (mismo escenario planteado por el usuario)

@@ -6,23 +6,20 @@ con ProcessPoolExecutor sin importar main.py (compatible con spawn en Windows).
 """
 from __future__ import annotations
 
-
 import asyncio
 import json
 import os
 import pickle
 import re
-import time
 from datetime import datetime
-from typing import Any, Union
+from typing import Any
 
 from src.core.compressed_text import pack
 from src.core.domain import Sport
-from src.core.pick_rules_engine import evaluate_pick_rules, StatSource
+from src.core.prediction.score_matrix import split_asian_line
+from src.ui.api.compare_models import CompareResponse, FootballCompareRequest
 from src.ui.api.compare_service import compare_football
 from src.ui.api.odds_consistency import drop_inconsistent_line_markets
-from src.ui.api.compare_models import FootballCompareRequest, CompareResponse
-from src.core.prediction.score_matrix import split_asian_line
 
 
 def _settle_total_line(total: float, line: float, side: str) -> str:
@@ -39,7 +36,7 @@ def _settle_total_line(total: float, line: float, side: str) -> str:
         return "loss"
     return "push"
 
-PickOutcome = Union[bool, str, None]
+PickOutcome = bool | str | None
 
 
 def split_into_chunks(items: list, n_workers: int) -> list[list]:
@@ -48,7 +45,7 @@ def split_into_chunks(items: list, n_workers: int) -> list[list]:
         n_workers = 1
     if not items:
         return []
-    
+
     k, m = divmod(len(items), n_workers)
     chunks = []
     start = 0
@@ -262,7 +259,7 @@ def _resolve_ou_outcome(total: float | None, line: float | None, side: str) -> P
     if total is None or line is None:
         return None
     lines = split_asian_line(line)
-    results = [_settle_total_line(total, l, side) for l in lines]
+    results = [_settle_total_line(total, ln, side) for ln in lines]
     return _combine_split_outcomes(results)
 
 
@@ -274,13 +271,16 @@ def _check_pick_success(pick: dict, res: dict) -> PickOutcome:
     sel = pick.get("selection", "").lower()
     h_score = res.get("final_score_home")
     a_score = res.get("final_score_away")
-    
+
     if sel == "local":
-        if h_score is not None and a_score is not None: return h_score > a_score
+        if h_score is not None and a_score is not None:
+            return h_score > a_score
     if sel == "empate":
-        if h_score is not None and a_score is not None: return h_score == a_score
+        if h_score is not None and a_score is not None:
+            return h_score == a_score
     if sel == "visitante":
-        if h_score is not None and a_score is not None: return a_score > h_score
+        if h_score is not None and a_score is not None:
+            return a_score > h_score
 
     # IMPORTANT: usar lookahead/lookbehind negativo para evitar que "12" dentro de
     # un número como "12.5" (ej. "Over 12.5 Corners") dispare el check de Doble Oportunidad.
@@ -307,9 +307,11 @@ def _check_pick_success(pick: dict, res: dict) -> PickOutcome:
             return _resolve_ou_outcome(total_p, line, "under")
 
     if "btts sí" in sel or "btts yes" in sel:
-        if h_score is not None and a_score is not None: return h_score > 0 and a_score > 0
+        if h_score is not None and a_score is not None:
+            return h_score > 0 and a_score > 0
     if "btts no" in sel:
-        if h_score is not None and a_score is not None: return h_score == 0 or a_score == 0
+        if h_score is not None and a_score is not None:
+            return h_score == 0 or a_score == 0
 
     if "goles" in sel or "goals" in sel:
         total_g = (h_score + a_score) if (h_score is not None and a_score is not None) else None
@@ -418,7 +420,7 @@ def _build_team_index(records: list) -> dict[str, list]:
     return team_index
 
 
-def init_worker(records_path: str, enabled_rules: list) -> None:
+def init_worker(records_path: str) -> None:
     """
     Initializer del ProcessPoolExecutor: corre una vez por proceso.
 
@@ -432,7 +434,6 @@ def init_worker(records_path: str, enabled_rules: list) -> None:
         shared_historical_records = pickle.load(fh)
     _WORKER["records"] = shared_historical_records
     _WORKER["team_index"] = _build_team_index(shared_historical_records)
-    _WORKER["rules"] = enabled_rules
     try:
         from src.ui.api.compare import get_calibrator, get_calibrator_for_timestamp
 
@@ -458,9 +459,6 @@ def _recalc_chunk(chunk_data: dict) -> list[dict]:
     shared_league_stats = chunk_data.get("shared_league_stats", {})
     use_general_stats = chunk_data.get("use_general_stats", False)
     threshold_dt_iso = chunk_data.get("threshold_dt_iso")
-    enabled_rules = chunk_data.get("enabled_rules")
-    if enabled_rules is None:
-        enabled_rules = _WORKER.get("rules", [])
     compress_results = bool(chunk_data.get("compress_results"))
 
     threshold_dt = None
@@ -550,20 +548,6 @@ def _recalc_chunk(chunk_data: dict) -> list[dict]:
                     _annotate_best_bookmaker(new_response, bookmaker_map, req.home.name, req.away.name)
 
                 picks = [v.model_dump() if hasattr(v, 'model_dump') else v.__dict__ for v in new_response.values]
-
-                if enabled_rules:
-                    home_stats = local_payload.get("home", {})
-                    away_stats = local_payload.get("away", {})
-                    odds_stats = local_payload.get("odds", {})
-                    stat_src = StatSource.from_payload(home_stats, away_stats, odds_stats)
-                    for pick in picks:
-                        sel = pick.get("selection", "")
-                        should_block, _ = evaluate_pick_rules(sel, stat_src, enabled_rules)
-                        if should_block:
-                            pick["is_rule_blocked"] = True
-                            pick["is_publishable"] = False
-                            pick["is_value"] = False
-                            pick["quality_score"] = -1
 
                 picks_json = json.dumps(picks)
                 snapshot_json = json.dumps(new_response.model_dump() if hasattr(new_response, 'model_dump') else new_response.__dict__)

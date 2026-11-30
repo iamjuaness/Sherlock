@@ -94,6 +94,13 @@
       }
       .league-list-item__profit { font-size: 0.82rem; font-weight: 700; white-space: nowrap; flex-shrink: 0; }
 
+      .league-divider {
+        margin: 0.6rem 0; padding: 0.55rem 0.2rem; text-align: center;
+        border-top: 2px dashed var(--lg-pos); border-bottom: 1px solid var(--lg-line);
+      }
+      .league-divider strong { display: block; font-size: 0.78rem; color: var(--lg-pos); }
+      .league-divider span { display: block; font-size: 0.7rem; color: var(--lg-text-3); margin-top: 0.2rem; }
+
       .profit--positive { color: var(--lg-pos); }
       .profit--negative { color: var(--lg-neg); }
 
@@ -229,7 +236,7 @@
                 <div class="detail-header__title" id="selected-league-name">
                   Selecciona una liga
                 </div>
-                <label id="league-profit-toggle-card" class="lg-check lg-check--pill">
+                <label id="league-profit-toggle-card" class="lg-check lg-check--pill" title="Automática: se actualiza al registrar resultados, recalcular o aplicar la blacklist">
                   <input type="checkbox" id="chk-league-profitability" onchange="toggleActiveLeagueProfitability(this.checked)" />
                   <span>Contar en Rentabilidad</span>
                 </label>

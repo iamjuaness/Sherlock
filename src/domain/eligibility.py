@@ -44,9 +44,10 @@ que sea testeable y reutilizable desde backtest, API y reportes por igual.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field, replace
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
 from enum import Enum
-from typing import Any, Iterable, Mapping
+from typing import Any
 
 # Versión de la política de publicación. Cambiar un umbral obliga a subirla:
 # sin esto no se puede saber con qué reglas se publicó un pick histórico.
@@ -244,7 +245,7 @@ class PickSnapshot:
         return default
 
     @classmethod
-    def from_pick(cls, src: Any, market_family: str | None = None) -> "PickSnapshot":
+    def from_pick(cls, src: Any, market_family: str | None = None) -> PickSnapshot:
         """
         Construye el snapshot desde un `ValueIndicator` o un dict.
 
@@ -368,12 +369,12 @@ class EligibilityDecision:
         return tuple(describe(r) for r in self.reasons)
 
     # ── composición monótona ────────────────────────────────────────
-    def with_hard_block(self, *reasons: BlockReason | str) -> "EligibilityDecision":
+    def with_hard_block(self, *reasons: BlockReason | str) -> EligibilityDecision:
         """Añade bloqueos duros. Nunca quita ninguno."""
         added = {_coerce_reason(r) for r in reasons}
         return replace(self, hard_blocks=self.hard_blocks | added)
 
-    def merge(self, other: "EligibilityDecision") -> "EligibilityDecision":
+    def merge(self, other: EligibilityDecision) -> EligibilityDecision:
         """
         Une dos decisiones sobre el mismo pick.
 
@@ -408,7 +409,7 @@ class EligibilityDecision:
         }
 
     @classmethod
-    def from_dict(cls, d: Mapping) -> "EligibilityDecision":
+    def from_dict(cls, d: Mapping) -> EligibilityDecision:
         return cls(
             hard_blocks=frozenset(_coerce_reason(r) for r in d.get("hard_blocks", [])),
             soft_failures=frozenset(_coerce_reason(r) for r in d.get("soft_failures", [])),
@@ -416,7 +417,7 @@ class EligibilityDecision:
         )
 
     @classmethod
-    def from_reasons(cls, reasons: Iterable[BlockReason | str]) -> "EligibilityDecision":
+    def from_reasons(cls, reasons: Iterable[BlockReason | str]) -> EligibilityDecision:
         """
         Reconstruye una decisión desde una lista plana de motivos, separando
         duros de blandos. Útil para rehidratar desde la BD.
@@ -492,7 +493,6 @@ def evaluate_soft_filters(
 
     # H2H: aplicar shrinkage Beta-Binomial y respetar umbral mínimo de muestras (n >= 8).
     # Nunca bloquear por H2H bruto con n < 8: shrunk_h2h_rate absorbe la incertidumbre.
-    from src.models.h2h_shrinkage import shrunk_h2h_rate
 
     effective_h2h_hr = snapshot.h2h_hit_rate if snapshot.h2h_hit_rate is not None else snapshot.h2h_raw_hit_rate
     if (

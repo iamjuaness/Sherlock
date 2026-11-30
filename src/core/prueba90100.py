@@ -1,6 +1,6 @@
 """
 Script para eliminar parámetros de cuotas (odds, sources, bookmaker, markets, etc.)
-en analysis_history para partidos anteriores al 1 de julio de 2026 
+en analysis_history para partidos anteriores al 1 de julio de 2026
 donde (has_odds == 1 O el payload contiene cuotas).
 """
 

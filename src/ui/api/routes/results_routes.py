@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 import json
-from fastapi import Depends, Query
-from sqlalchemy.orm import Session
-from sqlalchemy import or_, and_
-from src.core.database import get_db
-from src.core.domain import Sport, AnalysisHistory
-from src.core.entity_resolver import competition_name_by_external_id, split_stage
+from datetime import datetime
 
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import and_, or_
+from sqlalchemy.orm import Session
+
+from src.core.database import get_db
+from src.core.domain import AnalysisHistory, Sport
+from src.core.entity_resolver import competition_name_by_external_id, split_stage
+from src.ui.api.profitability import sync_profitable_leagues
 from src.ui.api.shared import (
     _check_payload_has_odds,
     _check_pick_success,
@@ -20,7 +22,6 @@ from src.ui.api.shared import (
     _is_pick_hit,
     is_league_profitable,
 )
-from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -199,7 +200,9 @@ async def push_result(payload: dict, db: Session = Depends(get_db)) -> dict:
             twin_date = match_date_val or (matched and (matched.match_date or matched.date))
             if (not matched or not matched.picks_calculados) and twin_date:
                 from datetime import timedelta
+
                 from sqlalchemy import func
+
                 from src.core.entity_resolver import split_title
 
                 def _same_team(a: str, b: str) -> bool:
@@ -410,6 +413,7 @@ async def push_result(payload: dict, db: Session = Depends(get_db)) -> dict:
                         print(f"Error calculating accuracy in push_result: {e}")
 
                 db.commit()
+                sync_profitable_leagues(db, [h.competition])
                 db.refresh(h)
 
                 return {
@@ -522,7 +526,7 @@ async def push_result(payload: dict, db: Session = Depends(get_db)) -> dict:
         if existing:
             return {
                 "status": "ok",
-                "message": f"Evento ya existe — omitido",
+                "message": "Evento ya existe — omitido",
                 "auto_updated": False,
                 "skipped_duplicate": True,
             }

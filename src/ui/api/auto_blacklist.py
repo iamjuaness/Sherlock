@@ -20,7 +20,12 @@ from src.ui.api.compare import (
     is_underdog_pick,
 )
 from src.ui.api.compare_models import ValueIndicator
-from src.ui.api.shared import _calculate_pick_profit, _check_pick_success, _is_pick_hit
+from src.ui.api.shared import (
+    _calculate_pick_profit,
+    _check_pick_success,
+    _is_pick_hit,
+    get_profitable_leagues,
+)
 
 MIN_PICKS = 5
 MIN_ADVANTAGE_PP = 3.0
@@ -32,13 +37,17 @@ _RESULT_FIELDS = [
 ]
 
 
+# model_fields es una propiedad de clase cara: consultarla por clave dominaba el tiempo.
+_INDICATOR_FIELDS = frozenset(ValueIndicator.model_fields)
+
+
 def unblacklisted_indicator(pick: dict) -> ValueIndicator:
     """El pick tal como quedaría sin blacklist; conserva los demás bloqueos."""
     blocks = [r for r in pick.get("eligibility_hard_blocks") or [] if r != "blacklisted"]
     # Un pick bloqueado por blacklist al generarse no llegó a registrar la gobernanza.
     if pick.get("segment_status") == "blocked" and "segment_governance_blocked" not in blocks:
         blocks.append("segment_governance_blocked")
-    data = {k: v for k, v in pick.items() if k in ValueIndicator.model_fields and v is not None}
+    data = {k: v for k, v in pick.items() if k in _INDICATOR_FIELDS and v is not None}
     data.update(is_blacklisted=False, eligibility_hard_blocks=blocks, quality_score=None)
     data.setdefault("model_prob", 0.0)
     data.setdefault("edge_ev", 0.0)
@@ -70,9 +79,14 @@ def find_unprofitable_markets(
 ) -> list[dict]:
     """Mercados por liga que cumplen la regla, como entradas de league_penalties.json."""
     groups: dict[tuple, list[tuple[bool, float, float]]] = {}
+    listed = {name.lower() for name in get_profitable_leagues()}
     for h in histories:
         league = (h.competition or "").strip()
-        if not league or h.count_in_profitability is False or h.final_score_home is None:
+        if not league or h.final_score_home is None:
+            continue
+        # Se miden todas las ligas (una que salió de Rentabilidad debe poder volver);
+        # dentro de las listadas se respetan los partidos desmarcados.
+        if h.count_in_profitability is False and league.lower() in listed:
             continue
         try:
             picks = json.loads(h.picks_calculados or "[]")

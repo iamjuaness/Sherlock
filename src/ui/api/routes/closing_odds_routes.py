@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
 import json
-from fastapi import Depends, HTTPException
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, and_
+
 from src.core.database import get_db
 from src.core.domain import AnalysisHistory
-
 from src.ui.api.shared import _normalize_betano_odds, match_closing_odds_to_pick
-from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -139,7 +139,7 @@ async def submit_closing_odds(payload: dict, db: Session = Depends(get_db)) -> d
             else ah.picks_calculados
         )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error parseando picks_calculados: {e}")
+        raise HTTPException(status_code=500, detail=f"Error parseando picks_calculados: {e}") from e
 
     if not isinstance(raw_picks, list):
         raise HTTPException(status_code=400, detail="Estructura de picks_calculados inválida.")

@@ -2,17 +2,22 @@
 
 import json
 from datetime import datetime
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from src.core.database import Base
-from src.core.domain import AnalysisHistory, Competition, AdminAuditLog
-from src.ui.api.main import app
+from src.core.domain import AdminAuditLog, AnalysisHistory
+from src.services.admin_database_service import (
+    get_table_schema,
+    list_whitelisted_tables,
+    update_table_row,
+)
+from src.services.admin_picks_service import query_picks, update_operational_fields
 from src.services.admin_stats_service import calculate_dashboard_summary, get_grouped_stats
-from src.services.admin_picks_service import query_picks, get_pick_detail, update_operational_fields
-from src.services.admin_database_service import list_whitelisted_tables, get_table_schema, update_table_row
+from src.ui.api.main import app
 
 
 @pytest.fixture
@@ -144,8 +149,9 @@ def test_database_explorer_whitelist_security(db_session: Session):
     db_session.commit()
 
     # Test trying to edit non-editable primary key column fails
-    from src.schemas.admin import DatabaseRowUpdate
     from fastapi import HTTPException
+
+    from src.schemas.admin import DatabaseRowUpdate
 
     with pytest.raises(HTTPException) as exc_info:
         update_table_row(
@@ -192,7 +198,9 @@ def test_is_publishable_filter_and_picks_export(db_session: Session):
     """Test filtering picks by is_publishable and exporting to Excel and CSV formats."""
     sample_picks = [
         {"selection": "home_win", "market": "1X2", "odds": 2.10, "model_prob": 0.60, "stake_units": 1.0, "status": "won", "is_publishable": True},
-        {"selection": "away_win", "market": "1X2", "odds": 3.50, "model_prob": 0.35, "stake_units": 1.0, "status": "lost", "is_publishable": False},
+        {"selection": "away_win", "market": "1X2", "odds": 3.50, "model_prob": 0.35, "stake_units": 1.0, "status": "lost", "is_publishable": False, "is_underdog": True},
+        # Not flagged by the engine: high odds alone must not publish it.
+        {"selection": "draw", "market": "1X2", "odds": 3.60, "model_prob": 0.30, "stake_units": 1.0, "is_publishable": False},
     ]
 
     ah = AnalysisHistory(
@@ -214,6 +222,12 @@ def test_is_publishable_filter_and_picks_export(db_session: Session):
     assert len(pub_picks) == 1
     assert pub_picks[0].is_publishable is True
     assert pub_picks[0].selection == "home_win"
+
+    hidden, _ = query_picks(db_session, publication="unpublished")
+    assert [(p.selection, p.is_published, p.category) for p in hidden] == [("draw", False, "No publicado")]
+    assert len(query_picks(db_session, publication="all")[0]) == 3
+    grouped = get_grouped_stats(db_session, group_by="market")
+    assert sum(i.total_picks for i in grouped.items) == 2
 
     # Query non-publishable picks only
     non_pub_picks, meta_non = query_picks(db_session, is_publishable=False)

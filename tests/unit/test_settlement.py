@@ -29,7 +29,6 @@ from src.domain.settlement import (
     settle_total,
 )
 
-
 # ───────────────────────────── líneas enteras ─────────────────────────────
 
 @pytest.mark.parametrize(

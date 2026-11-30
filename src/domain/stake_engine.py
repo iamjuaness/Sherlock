@@ -9,12 +9,11 @@ simultáneo y contracción estadística del edge.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
 
 from src.domain.settlement import ReturnDistribution
-
 
 _DEFAULT_POLICY_PATH = "data/risk_policy.json"
 
@@ -34,15 +33,15 @@ class RiskPolicy:
     max_stake_per_cluster: float = 0.10
     min_reliability_to_publish: float = 0.40
     experimental_stake_cap: float = 0.015
-    segment_overrides: Dict[str, Dict] = field(default_factory=dict)
+    segment_overrides: dict[str, dict] = field(default_factory=dict)
 
     @classmethod
-    def from_json(cls, path: str = _DEFAULT_POLICY_PATH) -> "RiskPolicy":
+    def from_json(cls, path: str = _DEFAULT_POLICY_PATH) -> RiskPolicy:
         p = Path(path)
         if not p.exists():
             return cls()
         try:
-            with open(p, "r", encoding="utf-8") as f:
+            with open(p, encoding="utf-8") as f:
                 data = json.load(f)
             gl = data.get("global_limits", {})
             return cls(
@@ -70,23 +69,23 @@ class EdgeResult:
     edge_final: float
     breakeven_prob: float
     odds: float
-    p_model_raw: Optional[float]
-    p_calibrated: Optional[float]
+    p_model_raw: float | None
+    p_calibrated: float | None
     p_final: float
 
 
 def compute_edge(
     p_final: float,
     odds: float,
-    p_model_raw: Optional[float] = None,
-    p_calibrated: Optional[float] = None,
+    p_model_raw: float | None = None,
+    p_calibrated: float | None = None,
 ) -> EdgeResult:
     if odds <= 1.0:
         raise ValueError(f"Cuotas inválidas: {odds}")
 
     be = 1.0 / odds
 
-    def _edge(p: Optional[float]) -> float:
+    def _edge(p: float | None) -> float:
         if p is None:
             return 0.0
         return (p * odds - 1.0) * 100.0
@@ -104,7 +103,7 @@ def compute_edge(
 
 
 def compute_distribution_kelly(
-    distribution: Optional[ReturnDistribution],
+    distribution: ReturnDistribution | None,
     odds: float,
     p_final: float,
     multiplier: float = 0.25,
@@ -153,7 +152,7 @@ def compute_stake_final(
     existing_segment_stake: float = 0.0,
     existing_cluster_stake: float = 0.0,
     current_drawdown_pct: float = 0.0,
-) -> Tuple[float, str]:
+) -> tuple[float, str]:
     """
     Calcula el stake final aplicando ajuste de factores, drawdown scale y límites.
     """
@@ -207,9 +206,9 @@ def compute_stake_final(
 
 
 def optimize_simultaneous_portfolio(
-    proposals: Sequence[Tuple[RiskDecision, float]],
+    proposals: Sequence[tuple[RiskDecision, float]],
     policy: RiskPolicy,
-) -> List[RiskDecision]:
+) -> list[RiskDecision]:
     """
     Escala proporcionalmente las apuestas simultáneas para respetar la exposición global máxima.
 
@@ -228,7 +227,7 @@ def optimize_simultaneous_portfolio(
         return [dec for dec, _ in proposals]
 
     scale = policy.max_total_exposure / total_requested
-    adjusted_decisions: List[RiskDecision] = []
+    adjusted_decisions: list[RiskDecision] = []
 
     for dec, _ in proposals:
         scaled_stake = round(dec.stake_final * scale, 5)
@@ -246,9 +245,9 @@ def optimize_simultaneous_portfolio(
 
 @dataclass
 class RiskDecision:
-    p_model_raw: Optional[float]
-    p_calibrated: Optional[float]
-    p_market_no_vig: Optional[float]
+    p_model_raw: float | None
+    p_calibrated: float | None
+    p_market_no_vig: float | None
     p_final: float
     edge_raw: float
     edge_calibrated: float
@@ -266,7 +265,7 @@ class RiskDecision:
     segment_status: str
     policy_version: str
     is_publishable: bool
-    block_reason: Optional[str] = None
+    block_reason: str | None = None
 
 
 def compute_risk_decision(
@@ -274,10 +273,10 @@ def compute_risk_decision(
     odds: float,
     policy: RiskPolicy,
     factors: StakeFactors,
-    distribution: Optional[ReturnDistribution] = None,
-    p_model_raw: Optional[float] = None,
-    p_calibrated: Optional[float] = None,
-    p_market_no_vig: Optional[float] = None,
+    distribution: ReturnDistribution | None = None,
+    p_model_raw: float | None = None,
+    p_calibrated: float | None = None,
+    p_market_no_vig: float | None = None,
     existing_match_stake: float = 0.0,
     existing_league_stake: float = 0.0,
     existing_segment_stake: float = 0.0,

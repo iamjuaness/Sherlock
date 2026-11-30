@@ -1,7 +1,7 @@
 """
 Motor Estadístico Matemático por Liga para Sherlock (Watson Math Engine).
 
-Sustituye la dependencia de entrenamiento GLM con bajo número de muestras 
+Sustituye la dependencia de entrenamiento GLM con bajo número de muestras
 por cálculos deterministas:
   - Dixon-Coles (Ajuste de fuerza ofensiva/defensiva + tau para marcadores de baja anotación).
   - Ponderación por reciencia exponencial (decay por fecha/partido).
@@ -11,24 +11,23 @@ por cálculos deterministas:
 
 from __future__ import annotations
 
-import math
+import json
 import logging
-from typing import Dict, List, Optional, Tuple, Any
-from datetime import datetime, timezone
+import math
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
-from src.domain.temporal import TemporalCutoff, record_date, parse_utc
+from src.domain.temporal import TemporalCutoff, parse_utc, record_date
 
 logger = logging.getLogger("sherlock.math_engine")
 
 
 # ---------------------------------------------------------------------------
-import json
-from pathlib import Path
-
 PROFILES_JSON_PATH = Path("data/league_profiles.json")
 CALCULATED_PARAMS_JSON_PATH = Path("data/calculated_league_params.json")
 
-DEFAULT_LEAGUE_HISTORY_PROFILES: Dict[str, Dict[str, Any]] = {
+DEFAULT_LEAGUE_HISTORY_PROFILES: dict[str, dict[str, Any]] = {
     "stable_high_volume": {
         "league_prior_half_life_days": 420.0,
         "team_half_life_matches": 17.5,
@@ -56,19 +55,19 @@ DEFAULT_LEAGUE_HISTORY_PROFILES: Dict[str, Dict[str, Any]] = {
 }
 
 LEAGUE_HISTORY_PROFILES = DEFAULT_LEAGUE_HISTORY_PROFILES
-COMPETITION_PROFILE_MAPPING: Dict[str, str] = {}
+COMPETITION_PROFILE_MAPPING: dict[str, str] = {}
 
 
-def load_league_profiles_config() -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Any]]:
+def load_league_profiles_config() -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
     """
     Carga perfiles y ligas desde data/league_profiles.json si existe.
     """
     profiles = {k: dict(v) for k, v in DEFAULT_LEAGUE_HISTORY_PROFILES.items()}
-    leagues_map: Dict[str, Any] = {}
+    leagues_map: dict[str, Any] = {}
 
     if PROFILES_JSON_PATH.exists():
         try:
-            with open(PROFILES_JSON_PATH, "r", encoding="utf-8") as f:
+            with open(PROFILES_JSON_PATH, encoding="utf-8") as f:
                 content = json.load(f)
             if isinstance(content, dict):
                 p_data = content.get("profiles")
@@ -86,9 +85,9 @@ def load_league_profiles_config() -> Tuple[Dict[str, Dict[str, Any]], Dict[str, 
 
 
 def get_league_profile(
-    competition_id: Optional[Any] = None,
-    profile_name: Optional[str] = None,
-) -> Dict[str, Any]:
+    competition_id: Any | None = None,
+    profile_name: str | None = None,
+) -> dict[str, Any]:
     """
     Obtiene los parámetros del perfil de histórico para una competición.
     Carga dinámicamente desde data/league_profiles.json si existe.
@@ -115,8 +114,8 @@ def get_league_profile(
 
 
 def load_calculated_league_params(
-    competition_id: Optional[Any] = None,
-) -> Optional[Dict[str, Any]]:
+    competition_id: Any | None = None,
+) -> dict[str, Any] | None:
     """
     Carga los parámetros matemáticos calculados por liga desde data/calculated_league_params.json si existe.
     """
@@ -124,7 +123,7 @@ def load_calculated_league_params(
         return None
 
     try:
-        with open(CALCULATED_PARAMS_JSON_PATH, "r", encoding="utf-8") as f:
+        with open(CALCULATED_PARAMS_JSON_PATH, encoding="utf-8") as f:
             data = json.load(f)
 
         if not isinstance(data, dict):
@@ -152,7 +151,7 @@ def load_calculated_league_params(
 
 def calculate_time_decay_weight(
     match_date: Any,
-    reference_date: Optional[Any] = None,
+    reference_date: Any | None = None,
     half_life_days: float = 365.0,
 ) -> float:
     """
@@ -161,7 +160,7 @@ def calculate_time_decay_weight(
     Donde:
       - d_i: antigüedad del partido en días.
       - h: half_life_days (días para que el peso caiga al 50%).
-    
+
     Reglas:
       - El partido en fecha igual a reference_date tiene peso 1.0 (d_i = 0).
       - Un partido con d_i == half_life_days tiene peso 0.5.
@@ -177,7 +176,7 @@ def calculate_time_decay_weight(
         return 0.0
 
     if reference_date is None:
-        ref_dt = datetime.now(timezone.utc)
+        ref_dt = datetime.now(UTC)
     else:
         ref_dt = parse_utc(reference_date)
 
@@ -221,11 +220,11 @@ def dixon_coles_tau(x: int, y: int, lambda_home: float, mu_away: float, rho: flo
 
 
 def calculate_dixon_coles_matrix(
-    lambda_home: float, 
-    mu_away: float, 
-    max_goals: int = 8, 
+    lambda_home: float,
+    mu_away: float,
+    max_goals: int = 8,
     rho: float = -0.05
-) -> List[List[float]]:
+) -> list[list[float]]:
     """
     Genera la matriz de probabilidad de marcadores P(Home=x, Away=y) con ajuste Dixon-Coles.
     """
@@ -250,7 +249,7 @@ def calculate_dixon_coles_matrix(
     return matrix
 
 
-def calculate_weighted_average(values: List[float], half_life: float = 5.0) -> float:
+def calculate_weighted_average(values: list[float], half_life: float = 5.0) -> float:
     """
     Calcula el promedio con decay exponencial según antigüedad.
     half_life: número de partidos para que la importancia caiga al 50%.
@@ -266,10 +265,10 @@ def calculate_weighted_average(values: List[float], half_life: float = 5.0) -> f
     if sum_w <= 0:
         return sum(values) / len(values)
 
-    return sum(v * w for v, w in zip(values, weights)) / sum_w
+    return sum(v * w for v, w in zip(values, weights, strict=False)) / sum_w
 
 
-def estimate_nb_dispersion(values: List[float], weights: Optional[List[float]] = None) -> float:
+def estimate_nb_dispersion(values: list[float], weights: list[float] | None = None) -> float:
     """
     Estima el parámetro de dispersión (alpha/k) de la Binomial Negativa por Método de Momentos.
     Var(X) = mu + alpha * mu^2  =>  alpha = (Var - mu) / mu^2
@@ -285,11 +284,11 @@ def estimate_nb_dispersion(values: List[float], weights: Optional[List[float]] =
     if sum_w <= 0:
         return 0.05
 
-    mu = sum(v * w for v, w in zip(values, weights)) / sum_w
+    mu = sum(v * w for v, w in zip(values, weights, strict=False)) / sum_w
     if mu <= 0:
         return 0.05
 
-    var = sum(w * ((x - mu) ** 2) for x, w in zip(values, weights)) / sum_w
+    var = sum(w * ((x - mu) ** 2) for x, w in zip(values, weights, strict=False)) / sum_w
     if var <= mu:
         return 0.001  # Casi Poisson puro
 
@@ -351,7 +350,7 @@ class LeagueMathEngine:
     de equipo (Local / Visitante / Reciente) y distribuciones Poisson / Dixon-Coles / NB.
     """
 
-    def __init__(self, league_defaults: Optional[Dict[str, float]] = None):
+    def __init__(self, league_defaults: dict[str, float] | None = None):
         # Promedios estándar por defecto si la liga no tiene datos históricos suficientes
         self.defaults = {
             "home_goals": 1.45,
@@ -371,7 +370,7 @@ class LeagueMathEngine:
             self.defaults.update(league_defaults)
 
     @classmethod
-    def compute_last_round_corner_averages(cls, matches: List[Dict[str, Any]], reference_date: Optional[str] = None) -> Dict[str, Any]:
+    def compute_last_round_corner_averages(cls, matches: list[dict[str, Any]], reference_date: str | None = None) -> dict[str, Any]:
         """
         Calcula el promedio de córners de la última jornada completada antes de `reference_date`.
         """
@@ -436,13 +435,13 @@ class LeagueMathEngine:
     @classmethod
     def compute_league_averages(
         cls,
-        historical_matches: List[Dict[str, Any]],
-        reference_date: Optional[Any] = None,
+        historical_matches: list[dict[str, Any]],
+        reference_date: Any | None = None,
         half_life_days: float = 420.0,
         min_effective_sample_size: float = 1.0,
-        fallback_defaults: Optional[Dict[str, float]] = None,
-        competition_id: Optional[Any] = None,
-    ) -> Dict[str, Any]:
+        fallback_defaults: dict[str, float] | None = None,
+        competition_id: Any | None = None,
+    ) -> dict[str, Any]:
         """
         Calcula los promedios específicos de la liga ponderados por reciencia temporal.
         Respetando reciencia temporal, perfiles de liga y Kish ESS.
@@ -469,10 +468,10 @@ class LeagueMathEngine:
             ("home_fouls", "away_fouls", "final_fouls_home", "final_fouls_away"),
         ]
 
-        results: Dict[str, Any] = {}
-        metric_sources: Dict[str, str] = {}
-        all_included_dates: List[datetime] = []
-        metric_stats: Dict[str, Dict[str, float]] = {}
+        results: dict[str, Any] = {}
+        metric_sources: dict[str, str] = {}
+        all_included_dates: list[datetime] = []
+        metric_stats: dict[str, dict[str, float]] = {}
 
         for key_home, key_away, raw_home_key, raw_away_key in metric_keys:
             total_h_weighted = 0.0
@@ -563,20 +562,20 @@ class LeagueMathEngine:
 
     def calculate_expected_goals_with_meta(
         self,
-        home_recent_scored: List[float],
-        home_recent_conceded: List[float],
-        away_recent_scored: List[float],
-        away_recent_conceded: List[float],
+        home_recent_scored: list[float],
+        home_recent_conceded: list[float],
+        away_recent_scored: list[float],
+        away_recent_conceded: list[float],
         league_home_avg: float = 1.45,
         league_away_avg: float = 1.15,
         half_life: float = 17.5,
         is_home_newly_promoted: bool = False,
         is_away_newly_promoted: bool = False,
-        home_lower_div_scored: Optional[List[float]] = None,
-        home_lower_div_conceded: Optional[List[float]] = None,
-        away_lower_div_scored: Optional[List[float]] = None,
-        away_lower_div_conceded: Optional[List[float]] = None,
-    ) -> Tuple[float, float, Dict[str, Any]]:
+        home_lower_div_scored: list[float] | None = None,
+        home_lower_div_conceded: list[float] | None = None,
+        away_lower_div_scored: list[float] | None = None,
+        away_lower_div_conceded: list[float] | None = None,
+    ) -> tuple[float, float, dict[str, Any]]:
         """
         Capa 2: Calcula lambda_home y mu_away usando fuerza ofensiva/defensiva relativa con decay exponencial
         y shrinkage Bayesiano para recién ascendidos, retornando metadatos estructurados.
@@ -657,20 +656,20 @@ class LeagueMathEngine:
 
     def calculate_expected_goals(
         self,
-        home_recent_scored: List[float],
-        home_recent_conceded: List[float],
-        away_recent_scored: List[float],
-        away_recent_conceded: List[float],
+        home_recent_scored: list[float],
+        home_recent_conceded: list[float],
+        away_recent_scored: list[float],
+        away_recent_conceded: list[float],
         league_home_avg: float = 1.45,
         league_away_avg: float = 1.15,
         half_life: float = 17.5,
         is_home_newly_promoted: bool = False,
         is_away_newly_promoted: bool = False,
-        home_lower_div_scored: Optional[List[float]] = None,
-        home_lower_div_conceded: Optional[List[float]] = None,
-        away_lower_div_scored: Optional[List[float]] = None,
-        away_lower_div_conceded: Optional[List[float]] = None,
-    ) -> Tuple[float, float]:
+        home_lower_div_scored: list[float] | None = None,
+        home_lower_div_conceded: list[float] | None = None,
+        away_lower_div_scored: list[float] | None = None,
+        away_lower_div_conceded: list[float] | None = None,
+    ) -> tuple[float, float]:
         """
         Capa 2: Retorna (lambda_home, mu_away) para compatibilidad hacia atrás.
         """
@@ -693,26 +692,26 @@ class LeagueMathEngine:
 
     def predict_market_totals(
         self,
-        home_values: List[float],
-        away_values: List[float],
+        home_values: list[float],
+        away_values: list[float],
         league_avg_total: float,
         half_life: float = 17.5,
-        home_weights: Optional[List[float]] = None,
-        away_weights: Optional[List[float]] = None,
-    ) -> Tuple[float, float]:
+        home_weights: list[float] | None = None,
+        away_weights: list[float] | None = None,
+    ) -> tuple[float, float]:
         """
         Calcula el valor esperado para mercados secundarios (corners, tarjetas, tiros, etc.)
         aplicando decaimiento exponencial y suavizado de liga.
         """
         if home_weights and len(home_weights) == len(home_values):
             sum_hw = sum(home_weights)
-            h_avg = sum(v * w for v, w in zip(home_values, home_weights)) / sum_hw if sum_hw > 0 else (league_avg_total * 0.55)
+            h_avg = sum(v * w for v, w in zip(home_values, home_weights, strict=False)) / sum_hw if sum_hw > 0 else (league_avg_total * 0.55)
         else:
             h_avg = calculate_weighted_average(home_values, half_life=half_life) if home_values else (league_avg_total * 0.55)
 
         if away_weights and len(away_weights) == len(away_values):
             sum_aw = sum(away_weights)
-            a_avg = sum(v * w for v, w in zip(away_values, away_weights)) / sum_aw if sum_aw > 0 else (league_avg_total * 0.45)
+            a_avg = sum(v * w for v, w in zip(away_values, away_weights, strict=False)) / sum_aw if sum_aw > 0 else (league_avg_total * 0.45)
         else:
             a_avg = calculate_weighted_average(away_values, half_life=half_life) if away_values else (league_avg_total * 0.45)
 
@@ -721,7 +720,7 @@ class LeagueMathEngine:
         return total_expected * h_prop, total_expected * (1.0 - h_prop)
 
     @staticmethod
-    def compute_recent_form_windows(matches: List[Dict[str, Any]], team_name: str, windows: List[int] = [5, 10, 15]) -> Dict[str, Dict[str, float]]:
+    def compute_recent_form_windows(matches: list[dict[str, Any]], team_name: str, windows: tuple[int, ...] = (5, 10, 15)) -> dict[str, dict[str, float]]:
         """
         Capa 3: Calcula estadísticas promedio del equipo `team_name` en ventanas móviles de 5, 10 y 15 partidos
         recientes jugados ANTES del partido actual (sin data leakage).
@@ -731,7 +730,7 @@ class LeagueMathEngine:
             ht = (m.get("home_team") or m.get("match_title", "").split(" vs ")[0]).strip().lower()
             at = (m.get("away_team") or (m.get("match_title", "").split(" vs ")[1] if " vs " in m.get("match_title", "") else "")).strip().lower()
             t_lower = team_name.strip().lower()
-            
+
             if t_lower == ht or t_lower in ht:
                 team_matches.append((m, "home"))
             elif t_lower == at or t_lower in at:
@@ -777,14 +776,14 @@ class LeagueMathEngine:
 
     @staticmethod
     def _evaluate_match_metric_pick(
-        m: Dict[str, Any],
+        m: dict[str, Any],
         market_family: str,
-        line: Optional[float] = None,
+        line: float | None = None,
         is_over: bool = True,
         team_role: str = "home",
         target_side: str = "home",
         is_team_specific: bool = False,
-    ) -> Optional[bool]:
+    ) -> bool | None:
         """
         Evalúa si un partido específico cumple con el criterio de un pick.
         Soporta: goals, corners, cards, shots, shots_target, fouls, btts, 1x2, double_chance.
@@ -874,18 +873,18 @@ class LeagueMathEngine:
     @classmethod
     def compute_pick_hit_rate(
         cls,
-        matches: List[Dict[str, Any]],
+        matches: list[dict[str, Any]],
         team_name: str,
         market_family: str,
-        line: Optional[float] = None,
+        line: float | None = None,
         is_over: bool = True,
-        role_filter: Optional[str] = None,  # "home", "away", or None (all)
+        role_filter: str | None = None,  # "home", "away", or None (all)
         target_side: str = "home",
-        exclude_match_id: Optional[int] = None,
-        current_match_date: Optional[Any] = None,
-        cutoff: Optional[TemporalCutoff] = None,
+        exclude_match_id: int | None = None,
+        current_match_date: Any | None = None,
+        cutoff: TemporalCutoff | None = None,
         is_team_specific: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Calcula el porcentaje histórico de acierto de cualquier pick para un equipo.
         Soporta: Líneas Over/Under, BTTS (Sí/No), 1X2 (Gana local/vis/emp) y Doble Oportunidad (1X, X2, 12).
@@ -949,14 +948,14 @@ class LeagueMathEngine:
     @classmethod
     def compute_league_pick_hit_rate(
         cls,
-        matches: List[Dict[str, Any]],
+        matches: list[dict[str, Any]],
         market_family: str,
-        line: Optional[float] = None,
+        line: float | None = None,
         is_over: bool = True,
         target_side: str = "home",
-        exclude_match_id: Optional[Any] = None,
-        current_match_date: Optional[Any] = None,
-        cutoff: Optional[TemporalCutoff] = None,
+        exclude_match_id: Any | None = None,
+        current_match_date: Any | None = None,
+        cutoff: TemporalCutoff | None = None,
         is_team_specific: bool = False,
     ) -> float:
         """
@@ -1012,21 +1011,21 @@ class LeagueMathEngine:
     @classmethod
     def compute_pick_hit_rate_recency(
         cls,
-        matches: List[Dict[str, Any]],
+        matches: list[dict[str, Any]],
         team_name: str,
         market_family: str,
-        line: Optional[float] = None,
+        line: float | None = None,
         is_over: bool = True,
-        role_filter: Optional[str] = None,  # "home", "away", or None (all)
+        role_filter: str | None = None,  # "home", "away", or None (all)
         target_side: str = "home",
-        exclude_match_id: Optional[Any] = None,
-        current_match_date: Optional[Any] = None,
-        cutoff: Optional[TemporalCutoff] = None,
+        exclude_match_id: Any | None = None,
+        current_match_date: Any | None = None,
+        cutoff: TemporalCutoff | None = None,
         is_team_specific: bool = False,
         half_life: float = 10.0,
-        prior_rate: Optional[float] = None,
+        prior_rate: float | None = None,
         prior_strength: float = 12.0,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Calcula el hit rate enriquecido con ponderación por reciencia exponencial,
         suavizado Bayesiano Beta-Binomial y ventanas fijas de forma reciente (5, 10, 15).
@@ -1059,7 +1058,7 @@ class LeagueMathEngine:
             }
 
         t_lower = team_name.strip().lower()
-        valid_evaluations: List[Tuple[Any, bool]] = []
+        valid_evaluations: list[tuple[Any, bool]] = []
 
         for m in matches:
             if exclude_match_id is not None:
@@ -1188,18 +1187,18 @@ class LeagueMathEngine:
     @classmethod
     def compute_h2h_hit_rate(
         cls,
-        matches: List[Dict[str, Any]],
+        matches: list[dict[str, Any]],
         home_team_name: str,
         away_team_name: str,
         market_family: str,
-        line: Optional[float] = None,
+        line: float | None = None,
         is_over: bool = True,
         target_side: str = "home",
-        exclude_match_id: Optional[Any] = None,
-        current_match_date: Optional[Any] = None,
-        cutoff: Optional[TemporalCutoff] = None,
+        exclude_match_id: Any | None = None,
+        current_match_date: Any | None = None,
+        cutoff: TemporalCutoff | None = None,
         strict_venue: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Calcula el Hit Rate específico en los enfrentamientos directos previos (H2H)
         entre ambos equipos (respetando localía/visitante estricta para 1X2 / Doble Oportunidad si strict_venue=True).

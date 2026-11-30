@@ -23,12 +23,9 @@ const adminState = {
     category: '',
     bookmaker: '',
     status: '',
-    count_in_profitability: '',
-    is_blacklisted: '',
-    is_value: '',
-    is_publishable: '',
-    is_underdog: '',
-    filter_correlated: 'true',
+    count_in_profitability: 'true',
+    publication: 'published',
+    filter_correlated: 'false',
     search: '',
     page: 1,
     page_size: 50,
@@ -37,14 +34,6 @@ const adminState = {
     min_sample: 10,
     group_by: 'competition',
   },
-  dbExplorer: {
-    selectedTable: 'analysis_history',
-    page: 1,
-    page_size: 50,
-    search: '',
-    sort_by: '',
-    sort_dir: 'desc',
-  }
 };
 
 function initAdminView(tab) {
@@ -134,14 +123,14 @@ async function renderPicksView() {
           </thead>
           <tbody>
             ${data.picks.map(p => `
-              <tr style="cursor: pointer;" onclick="openPickDetail('${p.id}')">
+              <tr style="cursor: pointer;" onclick="openPickDetail('${p.analysis_id}', '${p.id}')">
                 <td>${formatDate(p.match_date)}</td>
                 <td><strong>${escapeHtml(p.match_title)}</strong></td>
                 <td>${escapeHtml(p.competition || '')}</td>
                 <td>${escapeHtml(p.market)}</td>
                 <td><span style="color:#38bdf8; font-weight:600;">${escapeHtml(p.selection)}</span></td>
                 <td><span class="badge badge-${p.status}">${p.status}</span></td>
-                <td><span class="badge ${p.category === 'Underdog' ? 'badge-push' : 'badge-won'}">${escapeHtml(p.category || 'Profesional')}</span></td>
+                <td><span class="badge ${!p.is_published ? 'badge-pending' : p.category === 'Underdog' ? 'badge-push' : 'badge-won'}">${escapeHtml(p.category || 'Profesional')}</span></td>
                 <td>${p.odds}</td>
                 <td>${(p.model_prob * 100).toFixed(1)}%</td>
                 <td style="color:#a7f3d0;">${p.calibrated_prob ? (p.calibrated_prob * 100).toFixed(1) + '%' : '-'}</td>
@@ -170,9 +159,9 @@ async function renderPicksView() {
   }
 }
 
-async function openPickDetail(pickId) {
+async function openPickDetail(analysisId, pickId) {
   try {
-    const resp = await fetch(`/api/v1/admin/picks/${pickId}`);
+    const resp = await fetch(`/api/v1/admin/picks/${analysisId}?pick_id=${encodeURIComponent(pickId)}`);
     if (!resp.ok) throw new Error('No se pudo cargar el detalle del pick.');
     const data = await resp.json();
 
@@ -299,6 +288,7 @@ async function submitOperationalEdit(event, analysisId) {
 async function renderStatsView() {
   const root = document.getElementById('admin-view-root');
   root.innerHTML = `
+    ${renderFiltersBarHtml(false)}
     <div class="filters-bar">
       <div class="filter-group">
         <label class="filter-label">Agrupar Estadísticas Por</label>
@@ -326,8 +316,10 @@ async function renderStatsView() {
     </div>
   `;
 
+  bindFiltersBarEvents(() => renderStatsView());
+
   try {
-    const resp = await fetch(`/api/v1/admin/stats/grouped?group_by=${adminState.filters.group_by}&min_sample=${adminState.filters.min_sample}`);
+    const resp = await fetch(`/api/v1/admin/stats/grouped?${buildFilterQueryString()}`);
     if (!resp.ok) throw new Error('Error al consultar estadísticas.');
     const data = await resp.json();
 
@@ -367,7 +359,7 @@ async function renderStatsView() {
                 <td style="font-weight:700; color:${i.net_profit>=0?'#34d399':'#f87171'};">${i.net_profit > 0 ? '+' : ''}${i.net_profit} u</td>
                 <td><strong style="color:${i.roi>=0?'#34d399':'#f87171'};">${i.roi}%</strong></td>
                 <td>${i.break_even_rate}%</td>
-                <td>+${(i.avg_edge).toFixed(2)}%</td>
+                <td>${(i.avg_edge * 100).toFixed(2)}%</td>
                 <td style="color:#f87171;">-${i.max_drawdown} u</td>
                 <td>${i.max_losing_streak}</td>
               </tr>
@@ -384,242 +376,8 @@ async function renderStatsView() {
 }
 
 function triggerExport(fmt) {
-  window.open(`/api/v1/admin/stats/export?export_format=${fmt}&group_by=${adminState.filters.group_by}`, '_blank');
+  window.open(`/api/v1/admin/stats/export?export_format=${fmt}&${buildFilterQueryString()}`, '_blank');
 }
-
-// ---------------------------------------------------------------------------
-// TAB 4: Database Explorer View
-// ---------------------------------------------------------------------------
-
-async function renderDatabaseView() {
-  const root = document.getElementById('admin-view-root');
-  root.innerHTML = `
-    <div style="margin-bottom:1.5rem; display:flex; gap:1rem; align-items:center;">
-      <h3 style="margin:0;">🗄️ Explorador Controlado de Base de Datos</h3>
-      <span style="font-size:0.8rem; color:#94a3b8; background:#0f172a; padding:0.3rem 0.6rem; border-radius:0.4rem; border:1px solid #334155;">
-        🔒 Consultas mediante Lista Blanca
-      </span>
-    </div>
-    
-    <div id="db-tables-list" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:1rem; margin-bottom:1.5rem;">
-      <!-- Table Selector Cards -->
-    </div>
-
-    <div id="db-content">
-      <div style="text-align: center; padding: 3rem; color: #94a3b8;">Cargando tablas...</div>
-    </div>
-  `;
-
-  try {
-    const respTables = await fetch('/api/v1/admin/database/tables');
-    const tables = await respTables.json();
-
-    const listEl = document.getElementById('db-tables-list');
-    listEl.innerHTML = tables.map(t => `
-      <div class="kpi-card" style="cursor:pointer; border-color:${adminState.dbExplorer.selectedTable===t.name?'#6366f1':'var(--admin-border)'}" onclick="selectDbTable('${t.name}')">
-        <div class="kpi-title">${t.name}</div>
-        <div class="kpi-value" style="font-size:1.3rem;">${t.approx_rows} reg</div>
-        <div class="kpi-subtext">${t.columns_count} columnas</div>
-      </div>
-    `).join('');
-
-    loadDbTableRows();
-  } catch (err) {
-    document.getElementById('db-content').innerHTML = `<div class="warning-banner">Error: ${err.message}</div>`;
-  }
-}
-
-function selectDbTable(tblName) {
-  adminState.dbExplorer.selectedTable = tblName;
-  adminState.dbExplorer.page = 1;
-  renderDatabaseView();
-}
-
-async function loadDbTableRows() {
-  const tbl = adminState.dbExplorer.selectedTable;
-  const container = document.getElementById('db-content');
-
-  try {
-    const searchVal = adminState.dbExplorer.search || '';
-    const sortBy = adminState.dbExplorer.sort_by || '';
-    const sortDir = adminState.dbExplorer.sort_dir || 'desc';
-
-    const resp = await fetch(`/api/v1/admin/database/tables/${tbl}/rows?page=${adminState.dbExplorer.page}&page_size=${adminState.dbExplorer.page_size}&search=${encodeURIComponent(searchVal)}&sort_by=${encodeURIComponent(sortBy)}&sort_dir=${encodeURIComponent(sortDir)}`);
-    const data = await resp.json();
-
-    container.innerHTML = `
-      <div style="margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-        <h4 style="margin:0;">Tabla: <code>${tbl}</code> (${data.pagination.total_records} registros totales)</h4>
-        <div style="display:flex; gap:0.5rem; align-items:center;">
-          <input type="text" class="filter-input" placeholder="Buscar en ${tbl}..." value="${escapeHtml(searchVal)}" oninput="onDbSearchInput(this.value)" style="min-width:220px;">
-        </div>
-      </div>
-      
-      <div class="table-container">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th style="position: sticky; left: 0; z-index: 10; background: #0f172a;">Acciones</th>
-              ${data.columns.map(c => `
-                <th onclick="setDbSort('${c.name}')" title="Ordenar por ${c.name}">
-                  ${c.name} ${c.primary_key ? '🔑' : ''} ${sortBy === c.name ? (sortDir === 'asc' ? '▲' : '▼') : '⇕'}
-                </th>
-              `).join('')}
-            </tr>
-          </thead>
-          <tbody>
-            ${data.rows.map(row => {
-              const recId = row.id || row[data.columns[0].name];
-              return `
-                <tr style="cursor: pointer;" onclick="editDbRow('${tbl}', '${recId}')">
-                  <td style="position: sticky; left: 0; background: #1e293b; z-index: 5;" onclick="event.stopPropagation();">
-                    <button class="btn-admin btn-secondary" onclick="editDbRow('${tbl}', '${recId}')">✏️ Editar</button>
-                  </td>
-                  ${data.columns.map(c => `
-                    <td>${formatCellVal(row[c.name])}</td>
-                  `).join('')}
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-      </div>
-      
-      <div class="pagination-bar">
-        <div>Página ${data.pagination.page} de ${data.pagination.total_pages} (${data.pagination.total_records} registros)</div>
-        <div class="pagination-controls">
-          <button class="btn-admin btn-secondary" ${!data.pagination.has_prev ? 'disabled' : ''} onclick="adminState.dbExplorer.page--; loadDbTableRows();">◀ Anteriores</button>
-          <button class="btn-admin btn-secondary" ${!data.pagination.has_next ? 'disabled' : ''} onclick="adminState.dbExplorer.page++; loadDbTableRows();">Siguientes ▶</button>
-        </div>
-      </div>
-    `;
-  } catch (err) {
-    container.innerHTML = `<div class="warning-banner">Error al cargar registros: ${err.message}</div>`;
-  }
-}
-
-let dbSearchDebounceTimer;
-function onDbSearchInput(val) {
-  clearTimeout(dbSearchDebounceTimer);
-  dbSearchDebounceTimer = setTimeout(() => {
-    adminState.dbExplorer.search = val;
-    adminState.dbExplorer.page = 1;
-    loadDbTableRows();
-  }, 400);
-}
-
-function setDbSort(col) {
-  if (adminState.dbExplorer.sort_by === col) {
-    adminState.dbExplorer.sort_dir = adminState.dbExplorer.sort_dir === 'asc' ? 'desc' : 'asc';
-  } else {
-    adminState.dbExplorer.sort_by = col;
-    adminState.dbExplorer.sort_dir = 'asc';
-  }
-  loadDbTableRows();
-}
-
-async function editDbRow(tblName, recordId) {
-  try {
-    const respSchema = await fetch(`/api/v1/admin/database/tables/${tblName}/schema`);
-    if (!respSchema.ok) throw new Error('Error al obtener esquema de tabla');
-    const schema = await respSchema.json();
-
-    const editableCols = schema.columns.filter(c => c.description === 'Editable');
-    if (editableCols.length === 0) {
-      alert(`La tabla '${tblName}' es de solo lectura o no tiene campos editables autorizados.`);
-      return;
-    }
-
-    const titleEl = document.getElementById('modal-title');
-    const bodyEl = document.getElementById('modal-body');
-
-    titleEl.innerText = `Editar Registro #${recordId} (${tblName})`;
-    bodyEl.innerHTML = `
-      <form id="edit-db-form" onsubmit="submitDbRowEdit(event, '${tblName}', '${recordId}')">
-        <p style="color:#94a3b8; font-size:0.85rem; margin-bottom:1rem;">
-          Modificando campos operativos autorizados para la tabla <code>${tblName}</code>.
-        </p>
-        ${editableCols.map(c => `
-          <div class="filter-group" style="margin-bottom:1rem;">
-            <label class="filter-label">${c.name} (${c.type})</label>
-            ${c.type.toLowerCase().includes('bool') ? `
-              <select id="db-field-${c.name}" class="filter-select" style="width:100%;">
-                <option value="true">True (Sí)</option>
-                <option value="false">False (No)</option>
-              </select>
-            ` : (c.name.toLowerCase().includes('date') || c.name.toLowerCase().includes('time') || c.type.toLowerCase().includes('date') || c.type.toLowerCase().includes('time') ? `
-              <input type="text" id="db-field-${c.name}" class="filter-input" placeholder="2026-08-27T06:18:37.071785" style="width:100%;">
-            ` : `
-              <input type="${c.type.toLowerCase().includes('int') || c.type.toLowerCase().includes('float') || c.type.toLowerCase().includes('numeric') ? 'number' : 'text'}" 
-                     step="any" id="db-field-${c.name}" class="filter-input" placeholder="Nuevo valor para ${c.name}" style="width:100%;">
-            `)}
-          </div>
-        `).join('')}
-        <div style="display:flex; gap:1rem; margin-top:1.5rem;">
-          <button type="submit" class="btn-admin">Guardar Cambios</button>
-          <button type="button" class="btn-admin btn-secondary" onclick="closeAdminModal()">Cancelar</button>
-        </div>
-      </form>
-    `;
-
-    document.getElementById('admin-modal').classList.add('show');
-  } catch (err) {
-    alert(err.message);
-  }
-}
-
-async function submitDbRowEdit(event, tblName, recordId) {
-  event.preventDefault();
-  try {
-    const respSchema = await fetch(`/api/v1/admin/database/tables/${tblName}/schema`);
-    const schema = await respSchema.json();
-    const editableCols = schema.columns.filter(c => c.description === 'Editable');
-
-    const updates = {};
-    for (const c of editableCols) {
-      const inputEl = document.getElementById(`db-field-${c.name}`);
-      if (!inputEl) continue;
-      const valStr = inputEl.value.trim();
-      if (valStr === '') continue;
-
-      if (c.type.toLowerCase().includes('bool')) {
-        updates[c.name] = valStr === 'true';
-      } else if (c.type.toLowerCase().includes('int')) {
-        updates[c.name] = parseInt(valStr, 10);
-      } else if (c.type.toLowerCase().includes('float') || c.type.toLowerCase().includes('numeric')) {
-        updates[c.name] = parseFloat(valStr);
-      } else {
-        updates[c.name] = valStr;
-      }
-    }
-
-    if (Object.keys(updates).length === 0) {
-      alert('No ingresaste ningún cambio.');
-      return;
-    }
-
-    const resp = await fetch(`/api/v1/admin/database/tables/${tblName}/rows/${recordId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ updates }),
-    });
-
-    if (!resp.ok) {
-      const errData = await resp.json();
-      throw new Error(errData.detail || 'Error al actualizar el registro.');
-    }
-
-    alert('Registro actualizado exitosamente.');
-    closeAdminModal();
-    loadDbTableRows();
-  } catch (err) {
-    alert(err.message);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Helpers & Components
-// ---------------------------------------------------------------------------
 
 function triggerPicksExport(fmt) {
   const query = buildFilterQueryString();
@@ -629,6 +387,14 @@ function triggerPicksExport(fmt) {
 function renderFiltersBarHtml(includeSearch = false) {
   return `
     <div class="filters-bar">
+      <div class="filter-group">
+        <label class="filter-label">Publicación</label>
+        <select class="filter-select" onchange="adminState.filters.publication=this.value; onFilterChange();">
+          <option value="published" ${adminState.filters.publication==='published'?'selected':''}>Publicados</option>
+          <option value="unpublished" ${adminState.filters.publication==='unpublished'?'selected':''}>No publicados</option>
+          <option value="all" ${adminState.filters.publication==='all'?'selected':''}>Todos (mezclados)</option>
+        </select>
+      </div>
       ${includeSearch ? `
         <div class="filter-group">
           <label class="filter-label">Búsqueda Libre</label>
@@ -667,14 +433,6 @@ function renderFiltersBarHtml(includeSearch = false) {
           <option value="false" ${adminState.filters.count_in_profitability==='false'?'selected':''}>Excluido</option>
         </select>
       </div>
-      <div class="filter-group">
-        <label class="filter-label">Lista Negra</label>
-        <select class="filter-select" onchange="adminState.filters.is_blacklisted=this.value; onFilterChange();">
-          <option value="">Todos</option>
-          <option value="false" ${adminState.filters.is_blacklisted==='false'?'selected':''}>Sin Lista Negra</option>
-          <option value="true" ${adminState.filters.is_blacklisted==='true'?'selected':''}>Solo Blacklisted</option>
-        </select>
-      </div>
       ${includeSearch ? `
         <div class="filter-group">
           <label class="filter-label">Correlacionados</label>
@@ -693,7 +451,8 @@ function renderFiltersBarHtml(includeSearch = false) {
 }
 
 function bindFiltersBarEvents(callback) {
-  window.onFilterChange = () => {
+  window.onFilterChange = (keepPage) => {
+    if (!keepPage) adminState.filters.page = 1;
     syncUrlParams();
     callback();
   };
@@ -720,8 +479,8 @@ function renderPaginationHtml(meta) {
     <div class="pagination-bar">
       <div>Mostrando página ${meta.page} de ${meta.total_pages} (${meta.total_records} registros)</div>
       <div class="pagination-controls">
-        <button class="btn-admin btn-secondary" ${!meta.has_prev ? 'disabled' : ''} onclick="adminState.filters.page--; onFilterChange();">◀ Anteriores</button>
-        <button class="btn-admin btn-secondary" ${!meta.has_next ? 'disabled' : ''} onclick="adminState.filters.page++; onFilterChange();">Siguientes ▶</button>
+        <button class="btn-admin btn-secondary" ${!meta.has_prev ? 'disabled' : ''} onclick="adminState.filters.page--; onFilterChange(true);">◀ Anteriores</button>
+        <button class="btn-admin btn-secondary" ${!meta.has_next ? 'disabled' : ''} onclick="adminState.filters.page++; onFilterChange(true);">Siguientes ▶</button>
       </div>
     </div>
   `;
@@ -754,18 +513,4 @@ function formatDate(dtStr) {
   } catch (e) {
     return dtStr;
   }
-}
-
-function formatCellVal(val) {
-  if (val === null || val === undefined) return '<span style="color:#64748b;">NULL</span>';
-  if (typeof val === 'object') {
-    const jsonStr = JSON.stringify(val);
-    const shortStr = jsonStr.length > 35 ? jsonStr.substring(0, 35) + '...' : jsonStr;
-    return `<span style="font-family:monospace; color:#38bdf8; max-width:250px; display:inline-block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${escapeHtml(jsonStr)}">${escapeHtml(shortStr)}</span>`;
-  }
-  const strVal = String(val);
-  if (strVal.length > 40) {
-    return `<span title="${escapeHtml(strVal)}">${escapeHtml(strVal.substring(0, 40))}...</span>`;
-  }
-  return escapeHtml(strVal);
 }

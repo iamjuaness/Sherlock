@@ -8,9 +8,8 @@ y reportes por league + family + side + line_bucket.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Snapshot de trazabilidad (todos los campos del §13)
@@ -27,15 +26,15 @@ class PickTrace:
     # Identificación de segmento
     market_family: str
     market_side: str
-    line: Optional[float]
+    line: float | None
     line_bucket: str
     segment_key: str
-    league: Optional[str]
+    league: str | None
 
     # Probabilidades
-    model_probability_raw: Optional[float]
-    calibrated_probability: Optional[float]
-    market_probability_no_vig: Optional[float]
+    model_probability_raw: float | None
+    calibrated_probability: float | None
+    market_probability_no_vig: float | None
     final_probability: float
 
     # Edge
@@ -53,7 +52,7 @@ class PickTrace:
 
     # Fiabilidad
     reliability_score: float
-    reliability_components: Dict[str, float] = field(default_factory=dict)
+    reliability_components: dict[str, float] = field(default_factory=dict)
 
     # Gobernanza
     segment_status: str = "active"
@@ -65,14 +64,14 @@ class PickTrace:
     policy_version: str = "1.0"
 
     # CLV
-    open_odds: Optional[float] = None
-    close_odds: Optional[float] = None
-    clv_percent: Optional[float] = None
+    open_odds: float | None = None
+    close_odds: float | None = None
+    clv_percent: float | None = None
 
     # Elegibilidad
-    hard_blocks: List[str] = field(default_factory=list)
-    soft_failures: List[str] = field(default_factory=list)
-    rule_block_reason: Optional[str] = None
+    hard_blocks: list[str] = field(default_factory=list)
+    soft_failures: list[str] = field(default_factory=list)
+    rule_block_reason: str | None = None
 
     # Penalizaciones
     correlation_penalty: float = 0.0
@@ -82,7 +81,7 @@ class PickTrace:
     def is_publishable(self) -> bool:
         return len(self.hard_blocks) == 0 and self.stake_final > 0.0
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         return {
             "market_family": self.market_family,
             "market_side": self.market_side,
@@ -134,7 +133,7 @@ class SegmentReport:
     """
 
     segment_key: str
-    league: Optional[str]
+    league: str | None
     market_family: str
     market_side: str
     line_bucket: str
@@ -173,7 +172,7 @@ class SegmentReport:
     recommendation: str = "maintain"
     recommendation_detail: str = ""
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         return {
             "segment_key": self.segment_key,
             "league": self.league,
@@ -209,12 +208,12 @@ def _safe_log(p: float, eps: float = 1e-9) -> float:
 
 def compute_segment_report(
     segment_key: str,
-    league: Optional[str],
+    league: str | None,
     market_family: str,
     market_side: str,
     line_bucket: str,
     traces: Sequence[PickTrace],
-    outcomes: Sequence[Optional[float]],  # 1.0=win, 0.0=loss, None=pending/push
+    outcomes: Sequence[float | None],  # 1.0=win, 0.0=loss, None=pending/push
     segment_status: str = "active",
     n_ece_bins: int = 10,
 ) -> SegmentReport:
@@ -227,7 +226,7 @@ def compute_segment_report(
     assert len(traces) == len(outcomes), "traces y outcomes deben tener la misma longitud"
 
     settled_pairs = [
-        (t, o) for t, o in zip(traces, outcomes) if o is not None
+        (t, o) for t, o in zip(traces, outcomes, strict=False) if o is not None
     ]
 
     n_picks = len(traces)
@@ -314,11 +313,11 @@ def compute_segment_report(
     )
 
 
-def _compute_ece(pairs: List[Tuple[float, float]], n_bins: int = 10) -> float:
+def _compute_ece(pairs: list[tuple[float, float]], n_bins: int = 10) -> float:
     """Expected Calibration Error con n_bins bins uniformes."""
     if not pairs:
         return 0.0
-    bins: List[List] = [[] for _ in range(n_bins)]
+    bins: list[list] = [[] for _ in range(n_bins)]
     for p, o in pairs:
         idx = min(int(p * n_bins), n_bins - 1)
         bins[idx].append((p, o))
@@ -340,7 +339,7 @@ def _recommend(
     n_settled: int,
     hit_rate: float,
     breakeven_rate: float,
-) -> Tuple[str, str]:
+) -> tuple[str, str]:
     """Genera recomendación operativa simple basada en métricas."""
     if segment_status == "blocked":
         return "blocked", "Segmento bloqueado por governance. No publicar."
@@ -369,22 +368,22 @@ def _recommend(
 
 def generate_segment_reports(
     traces: Sequence[PickTrace],
-    outcomes: Sequence[Optional[float]],
-    segment_statuses: Optional[Dict[str, str]] = None,
-) -> Dict[str, SegmentReport]:
+    outcomes: Sequence[float | None],
+    segment_statuses: dict[str, str] | None = None,
+) -> dict[str, SegmentReport]:
     """
     Agrupa traces por segment_key y genera un SegmentReport para cada uno.
 
     Returns:
         dict mapping segment_key -> SegmentReport
     """
-    groups: Dict[str, List[Tuple[PickTrace, Optional[float]]]] = {}
-    for t, o in zip(traces, outcomes):
+    groups: dict[str, list[tuple[PickTrace, float | None]]] = {}
+    for t, o in zip(traces, outcomes, strict=False):
         groups.setdefault(t.segment_key, []).append((t, o))
 
     reports = {}
     for key, pairs in groups.items():
-        ts, os = zip(*pairs)
+        ts, os = zip(*pairs, strict=False)
         t0 = ts[0]
         status = (segment_statuses or {}).get(key, t0.segment_status)
         reports[key] = compute_segment_report(

@@ -4,8 +4,8 @@ and exponential time decay weighting.
 """
 from __future__ import annotations
 
-import math
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from collections.abc import Sequence
+
 import numpy as np
 from scipy.optimize import minimize
 from scipy.stats import poisson
@@ -78,19 +78,19 @@ def build_dixon_coles_matrix(
 
 
 def solve_dixon_coles_mle(
-    matches: Sequence[Union[Dict[str, Union[str, float, int]], Tuple]],
-    teams: Optional[Sequence[str]] = None,
+    matches: Sequence[dict[str, str | float | int] | tuple],
+    teams: Sequence[str] | None = None,
     xi: float = 0.0055,
-) -> Dict[str, Union[Dict[str, float], float]]:
+) -> dict[str, dict[str, float] | float]:
     """
     Fits Dixon-Coles attack, defence, home advantage (gamma), and rho parameters
     using weighted Maximum Likelihood Estimation with L-BFGS-B.
-    
+
     Each match can be a dict:
         {"home_team": str, "away_team": str, "home_goals": int, "away_goals": int, "days_ago": float}
     or a tuple:
         (home_team, away_team, home_goals, away_goals, days_ago)
-        
+
     Identifiability constraint: sum(alpha_i) = 0.
     """
     # Parse matches

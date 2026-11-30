@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from fastapi import Request
 import os
 
+from fastapi import APIRouter, Request
+
 from src.ui.api.shared import WEB_DIR, file_version, templates
-from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -67,15 +67,17 @@ def serve_leagues(request: Request):
     )
 
 
-@router.get("/rules", tags=["Web UI"])
-def serve_rules(request: Request):
+@router.get("/history", tags=["Web UI"])
+def serve_history(request: Request):
     css_path = os.path.join(WEB_DIR, "static", "css", "styles.css")
+    js_path = os.path.join(WEB_DIR, "static", "js", "history.js")
     return templates.TemplateResponse(
         request=request,
-        name="rules.html",
+        name="history.html",
         context={
             "request": request,
             "css_version": file_version(css_path),
+            "js_version": file_version(js_path),
         },
     )
 

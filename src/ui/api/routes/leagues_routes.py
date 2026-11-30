@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import json
-from fastapi import Depends, HTTPException, Query
-from sqlalchemy.orm import Session
-from src.core.database import get_db
-from src.core.domain import AnalysisHistory
-from src.ui.api.schemas import (
-    AnalysisHistoryOut,
-)
 import os
 
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from src.core.database import get_db
+from src.core.domain import AnalysisHistory
 from src.ui.api.auto_blacklist import (
     MIN_ADVANTAGE_PP,
     MIN_PICKS,
@@ -19,15 +17,18 @@ from src.ui.api.auto_blacklist import (
     merge_rules,
 )
 from src.ui.api.routes.analysis_routes import apply_blacklist
+from src.ui.api.schemas import (
+    AnalysisHistoryOut,
+)
 from src.ui.api.shared import (
-    BlacklistMarketRequest,
-    BlacklistMarketsBatchRequest,
+    _API_DIR,
     MIN_STAKE,
     PROFITABLE_LEAGUES_PATH,
+    BlacklistMarketRequest,
+    BlacklistMarketsBatchRequest,
     ReduceStakeMarketRequest,
     SegmentGovernanceActionRequest,
     SegmentGovernanceBatchActionRequest,
-    _API_DIR,
     _calculate_pick_profit,
     _check_pick_success,
     _populate_history_extra_fields,
@@ -36,7 +37,6 @@ from src.ui.api.shared import (
     get_profitable_leagues,
     save_profitable_leagues,
 )
-from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -56,10 +56,9 @@ def get_league_matches(
 ) -> list[AnalysisHistoryOut]:
     """
     Obtiene los partidos de una liga en específico sin filtrar por picks_calculados != None,
-    cargando únicamente los campos necesarios para la vista de la liga (picks, resultados, id, etc.).
+    con picks, resultados, id, etc.
     """
-    from sqlalchemy.orm import load_only
-    from sqlalchemy import or_, and_, func
+    from sqlalchemy import and_, func, or_
 
     comp_str = league_name.strip()
 
@@ -67,7 +66,7 @@ def get_league_matches(
         or_(
             AnalysisHistory.competition == comp_str,
             and_(
-                or_(AnalysisHistory.competition == None, AnalysisHistory.competition == ""),
+                or_(AnalysisHistory.competition.is_(None), AnalysisHistory.competition == ""),
                 AnalysisHistory.payload.like(f'%"{comp_str}"%'),
             ),
         )
@@ -84,36 +83,8 @@ def get_league_matches(
             season_conds.append(func.strftime("%Y", AnalysisHistory.date) == s_str)
         query = query.filter(or_(*season_conds))
 
-    query = query.options(
-        load_only(
-            AnalysisHistory.id,
-            AnalysisHistory.sport,
-            AnalysisHistory.date,
-            AnalysisHistory.match_date,
-            AnalysisHistory.match_title,
-            AnalysisHistory.competition,
-            AnalysisHistory.payload,
-            AnalysisHistory.picks_calculados,
-            AnalysisHistory.count_in_profitability,
-            AnalysisHistory.has_real_stats,
-            AnalysisHistory.final_score_home,
-            AnalysisHistory.final_score_away,
-            AnalysisHistory.final_corners_home,
-            AnalysisHistory.final_corners_away,
-            AnalysisHistory.final_yellow_cards_home,
-            AnalysisHistory.final_yellow_cards_away,
-            AnalysisHistory.final_red_cards_home,
-            AnalysisHistory.final_red_cards_away,
-            AnalysisHistory.final_shots_home,
-            AnalysisHistory.final_shots_away,
-            AnalysisHistory.final_shots_on_target_home,
-            AnalysisHistory.final_shots_on_target_away,
-            AnalysisHistory.final_fouls_home,
-            AnalysisHistory.final_fouls_away,
-            AnalysisHistory.final_offsides_home,
-            AnalysisHistory.final_offsides_away,
-        )
-    ).order_by(AnalysisHistory.date.desc())
+    # Every column is serialized: deferring any of them costs one SELECT per column per row.
+    query = query.order_by(AnalysisHistory.date.desc())
 
     history_list = query.offset(offset).limit(limit).all()
     results = []
@@ -133,6 +104,7 @@ def get_league_markets(
     mercados resueltos y pendientes.
     """
     import re
+
     from sqlalchemy.orm import load_only
 
     history = (
@@ -376,7 +348,7 @@ def segment_governance_action(req: SegmentGovernanceActionRequest, db: Session =
         import traceback
 
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Error en gobernanza de segmento: {e}")
+        raise HTTPException(status_code=500, detail=f"Error en gobernanza de segmento: {e}") from e
 
 
 @router.post("/api/v1/leagues/governance/batch-action", tags=["Leagues Governance"])
@@ -401,7 +373,7 @@ def segment_governance_batch_action(
         import traceback
 
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Error en gobernanza de segmento en lote: {e}")
+        raise HTTPException(status_code=500, detail=f"Error en gobernanza de segmento en lote: {e}") from e
 
 
 _PENALTIES_PATH = os.path.join(_API_DIR, "..", "..", "..", "data", "league_penalties.json")
@@ -412,7 +384,7 @@ def _read_penalties(path: str) -> list:
     # sobrescribiría todas las reglas previas y apply_blacklist las desbloquearía.
     if not os.path.exists(path):
         return []
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         raw_content = f.read().strip()
     if not raw_content:
         return []
@@ -443,13 +415,16 @@ def auto_blacklist(
     """
     try:
         entries = _read_penalties(_PENALTIES_PATH)
-        history = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados != None).all()
+        history = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados.is_not(None)).all()
         computed = find_unprofitable_markets(history, min_picks, min_advantage)
         merged = merge_rules(entries, computed)
 
         auto_new = [r for r in merged if isinstance(r, dict) and r.get("auto")]
         auto_old = [r for r in entries if isinstance(r, dict) and r.get("auto")]
-        ident = lambda r: (r.get("league"), r.get("market_family"), r.get("market_side"), r.get("line"))
+
+        def ident(r):
+            return (r.get("league"), r.get("market_family"), r.get("market_side"), r.get("line"))
+
         new_keys, old_keys = {ident(r) for r in auto_new}, {ident(r) for r in auto_old}
         summary = {
             "status": "ok",
@@ -474,7 +449,7 @@ def auto_blacklist(
         import traceback
 
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Error en la blacklist automática: {exc}")
+        raise HTTPException(status_code=500, detail=f"Error en la blacklist automática: {exc}") from exc
 
 
 @router.post("/api/v1/leagues/blacklist-markets", tags=["Leagues"])
@@ -496,12 +471,13 @@ def blacklist_markets_batch(
     """
     import re
     import traceback
+
     from fastapi import HTTPException
 
     from src.ui.api.compare import (
         _market_family,
-        _market_side,
         _market_line,
+        _market_side,
     )
 
     penalties_path = _PENALTIES_PATH
@@ -615,7 +591,7 @@ def blacklist_markets_batch(
         raise HTTPException(
             status_code=500,
             detail=(f"Error al agregar mercados a la blacklist: {exc}"),
-        )
+        ) from exc
 
 
 @router.post("/api/v1/leagues/blacklist-market", tags=["Leagues"])

@@ -52,7 +52,7 @@ Watson Chrome Extension (SofaScore + Betano scraper)
 | `src/core/database.py` | Session factory, `init_db()`, engine |
 | `src/core/math/` | Bayesian shrinkage, calibration (Platt + Isotonic), Kelly criterion, DC solver |
 | `src/core/math_engine.py` | Orchestrates the math modules |
-| `src/core/pick_rules_engine.py` | Categorizes picks: professional / underdog / high-confidence |
+| `src/core/pick_rules_engine.py` | Market families and correlation between picks |
 | `src/ui/api/admin_routes.py` | Admin endpoints (league penalties, rules) |
 | `watson/background.js` | Chrome MV3 service worker: SofaScore extraction + API calls |
 | `watson/sofaScoreToSherlock.js` | Maps SofaScore API schema → Sherlock request schema |
@@ -73,7 +73,7 @@ Watson Chrome Extension (SofaScore + Betano scraper)
 
 ### Frontend
 
-Vanilla JS + Jinja2 templates. No build step. Routes (one shared nav, `_nav.html`): `/` (dashboard), `/picks`, `/stats`, `/database`, `/leagues`, `/rules`, `/compare`. Old `/admin/*` URLs redirect.
+Vanilla JS + Jinja2 templates. No build step. Routes (one shared nav, `_nav.html`): `/` (dashboard), `/picks`, `/stats`, `/database`, `/leagues`, `/compare`, `/history`. Old `/admin/*` URLs redirect.
 
 ### Chrome extension (watson/)
 
@@ -83,7 +83,7 @@ Manifest V3. Load unpacked from `watson/` in `chrome://extensions`. `competition
 
 - **Bayesian shrinkage priors:** `prior_n=5` for goals/corners, `prior_n=10` for cards, `prior_n=2` for fouls/offsides. Changing these shifts all predictions.
 - **Dixon-Coles correction** applies only when both lambdas < 1 (low-scoring markets). Do not apply it unconditionally.
-- **League penalties** are enforced at pick-generation time in `pick_rules_engine.py`. Add new rules via `/rules` UI or directly in `league_penalties.json`.
+- **League penalties** are enforced at pick-generation time in `pick_rules_engine.py`. Add new rules from `/leagues` or directly in `league_penalties.json`.
 - **SQLite WAL mode** is active (`sherlock.db-shm` / `sherlock.db-wal`). Never delete WAL files while the server is running.
 - `compare.py` and `main.py` are intentionally large monoliths; extract only when a clear domain boundary exists.
 

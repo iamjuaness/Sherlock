@@ -3,50 +3,54 @@
 from __future__ import annotations
 
 import io
-import json
-import math
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
+
 import pandas as pd
-from sqlalchemy.orm import Session
-from sqlalchemy import or_, and_, desc
+from sqlalchemy import false, or_, true
+from sqlalchemy.orm import Query, Session
 
 from src.core.domain import AnalysisHistory
 from src.schemas.admin import (
-    DashboardKPIs,
-    ModelQualityMetrics,
+    AccumulatedYieldPoint,
     CalibrationBand,
     ChartDataPoint,
-    AccumulatedYieldPoint,
     DashboardChartsData,
+    DashboardKPIs,
     DashboardSummaryOut,
-    GroupedStatItem,
-    StatsGroupedOut,
     DataAnomalyItem,
+    GroupedStatItem,
+    ModelQualityMetrics,
     StatsAnomaliesOut,
+    StatsGroupedOut,
 )
-from src.services.admin_picks_service import _extract_picks_from_analysis
+from src.services.admin_picks_service import (
+    HAS_PICKS,
+    PICK_COLUMNS,
+    PUBLICATION,
+    _extract_picks_from_analysis,
+)
 
 
 def _filter_analyses_by_params(
     db: Session,
-    date_range: Optional[str] = None,
-    date_from: Optional[str] = None,
-    date_to: Optional[str] = None,
-    competition: Optional[str] = None,
-    market: Optional[str] = None,
-    category: Optional[str] = None,
-    bookmaker: Optional[str] = None,
-    status: Optional[str] = None,
-    count_in_profitability: Optional[bool] = None,
-) -> List[AnalysisHistory]:
-    """Query AnalysisHistory records based on standard admin filter params."""
+    date_range: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    competition: str | None = None,
+    market: str | None = None,
+    category: str | None = None,
+    bookmaker: str | None = None,
+    status: str | None = None,
+    count_in_profitability: bool | None = None,
+) -> Query:
+    """Build the AnalysisHistory query for the standard admin filter params."""
     query = db.query(AnalysisHistory)
 
     if count_in_profitability is True:
-        query = query.filter(or_(AnalysisHistory.count_in_profitability == True, AnalysisHistory.count_in_profitability == 1, AnalysisHistory.count_in_profitability.is_(None)))
+        query = query.filter(or_(AnalysisHistory.count_in_profitability == true(), AnalysisHistory.count_in_profitability == 1, AnalysisHistory.count_in_profitability.is_(None)))
     elif count_in_profitability is False:
-        query = query.filter(or_(AnalysisHistory.count_in_profitability == False, AnalysisHistory.count_in_profitability == 0))
+        query = query.filter(or_(AnalysisHistory.count_in_profitability == false(), AnalysisHistory.count_in_profitability == 0))
 
     if competition:
         query = query.filter(AnalysisHistory.competition.ilike(f"%{competition}%"))
@@ -84,20 +88,30 @@ def _filter_analyses_by_params(
         except Exception:
             pass
 
-    return query.order_by(AnalysisHistory.match_date.asc()).all()
+    return query
+
+
+def _load_pick_rows(query: Query) -> list[Any]:
+    """Light rows (not ORM objects) for the analyses that can contain picks."""
+    return (
+        query.filter(HAS_PICKS)
+        .order_by(AnalysisHistory.match_date.asc())
+        .with_entities(*PICK_COLUMNS)
+        .all()
+    )
 
 
 def _get_flattened_picks(
-    analyses: List[AnalysisHistory],
-    status_filter: Optional[str] = None,
-    market_filter: Optional[str] = None,
-    category_filter: Optional[str] = None,
-    is_blacklisted: Optional[bool] = None,
-    is_value: Optional[bool] = None,
-    is_publishable: Optional[bool] = None,
-    is_underdog: Optional[bool] = None,
+    analyses: list[AnalysisHistory],
+    status_filter: str | None = None,
+    market_filter: str | None = None,
+    category_filter: str | None = None,
+    is_blacklisted: bool | None = None,
+    is_value: bool | None = None,
+    is_publishable: bool | None = None,
+    is_underdog: bool | None = None,
     include_blacklisted: bool = False,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Flatten all analyses into individual pick records."""
     all_picks = []
     include_bl = include_blacklisted or (is_blacklisted is not None)
@@ -129,25 +143,26 @@ def _get_flattened_picks(
 
 def calculate_dashboard_summary(
     db: Session,
-    date_range: Optional[str] = None,
-    date_from: Optional[str] = None,
-    date_to: Optional[str] = None,
-    competition: Optional[str] = None,
-    market: Optional[str] = None,
-    category: Optional[str] = None,
-    bookmaker: Optional[str] = None,
-    status: Optional[str] = None,
-    count_in_profitability: Optional[bool] = None,
-    is_blacklisted: Optional[bool] = None,
-    is_value: Optional[bool] = None,
-    is_publishable: Optional[bool] = None,
-    is_underdog: Optional[bool] = None,
+    date_range: str | None = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    competition: str | None = None,
+    market: str | None = None,
+    category: str | None = None,
+    bookmaker: str | None = None,
+    status: str | None = None,
+    count_in_profitability: bool | None = None,
+    is_blacklisted: bool | None = None,
+    is_value: bool | None = None,
+    is_publishable: bool | None = None,
+    is_underdog: bool | None = None,
     min_sample: int = 10,
 ) -> DashboardSummaryOut:
     """Calculate complete dashboard KPIs, model quality/calibration metrics, and charts."""
-    analyses = _filter_analyses_by_params(
+    query = _filter_analyses_by_params(
         db, date_range, date_from, date_to, competition, market, category, bookmaker, status, count_in_profitability
     )
+    analyses = _load_pick_rows(query)
     picks = _get_flattened_picks(
         analyses,
         status_filter=status,
@@ -159,7 +174,7 @@ def calculate_dashboard_summary(
         is_underdog=is_underdog,
     )
 
-    total_analyses = len(analyses)
+    total_analyses = query.count()
     total_picks = len(picks)
 
     picks_won = [p for p in picks if p["status"] == "won"]
@@ -260,7 +275,7 @@ def calculate_dashboard_summary(
         ("70%+", 0.70, 1.00),
     ]
 
-    calibration_bands: List[CalibrationBand] = []
+    calibration_bands: list[CalibrationBand] = []
     brier_sq_errors = []
 
     for label, b_min, b_max in bands_def:
@@ -305,14 +320,14 @@ def calculate_dashboard_summary(
     )
 
     # ── Cumulative Yield Curve (Daily) ──
-    daily_profit_map: Dict[str, Tuple[float, int]] = {}
+    daily_profit_map: dict[str, tuple[float, int]] = {}
     for p in resolved_valid:
         d_str = p["match_date"].strftime("%Y-%m-%d") if isinstance(p["match_date"], datetime) else str(p["match_date"])[:10]
         cur_prof, cur_cnt = daily_profit_map.get(d_str, (0.0, 0))
         daily_profit_map[d_str] = (cur_prof + p["profit"], cur_cnt + 1)
 
     sorted_dates = sorted(daily_profit_map.keys())
-    cumulative_points: List[AccumulatedYieldPoint] = []
+    cumulative_points: list[AccumulatedYieldPoint] = []
     running_tot = 0.0
 
     for d in sorted_dates:
@@ -328,8 +343,8 @@ def calculate_dashboard_summary(
         )
 
     # Helper for grouped rankings
-    def _calc_rankings(key_func, label_name, filter_min_sample=True) -> List[ChartDataPoint]:
-        groups: Dict[str, List[Dict[str, Any]]] = {}
+    def _calc_rankings(key_func, label_name, filter_min_sample=True) -> list[ChartDataPoint]:
+        groups: dict[str, list[dict[str, Any]]] = {}
         for p in resolved_valid:
             k = key_func(p) or "Desconocido"
             groups.setdefault(k, []).append(p)
@@ -359,7 +374,7 @@ def calculate_dashboard_summary(
 
     roi_by_league = _calc_rankings(lambda p: p["competition"], "Liga")
     roi_by_market = _calc_rankings(lambda p: p["market"], "Mercado")
-    
+
     # Team ROI parsing from title
     def _extract_team(p):
         title = p["match_title"]
@@ -419,14 +434,33 @@ def get_grouped_stats(
     db: Session,
     group_by: str = "competition",
     min_sample: int = 1,
-    date_from: Optional[str] = None,
-    date_to: Optional[str] = None,
+    date_from: str | None = None,
+    date_to: str | None = None,
+    publication: str = "published",
+    date_range: str | None = None,
+    competition: str | None = None,
+    status: str | None = None,
+    count_in_profitability: bool | None = None,
 ) -> StatsGroupedOut:
     """Group picks by specified dimension and compute detailed metrics per segment."""
-    analyses = _filter_analyses_by_params(db, date_from=date_from, date_to=date_to)
-    picks = _get_flattened_picks(analyses)
+    analyses = _load_pick_rows(
+        _filter_analyses_by_params(
+            db,
+            date_range=date_range,
+            date_from=date_from,
+            date_to=date_to,
+            competition=competition,
+            count_in_profitability=count_in_profitability,
+        )
+    )
+    wanted = PUBLICATION.get(publication, True)
+    picks = _get_flattened_picks(
+        analyses, status_filter=status, include_blacklisted=wanted is not True
+    )
+    if wanted is not None:
+        picks = [p for p in picks if p["is_published"] == wanted]
 
-    def _group_key(p: Dict[str, Any]) -> str:
+    def _group_key(p: dict[str, Any]) -> str:
         gb = group_by.lower()
         if gb == "competition" or gb == "liga":
             return p.get("competition") or "Sin Competición"
@@ -440,25 +474,32 @@ def get_grouped_stats(
             return p.get("status") or "desconocido"
         elif gb == "odds_range":
             odds = p.get("odds", 1.0)
-            if odds < 1.50: return "< 1.50"
-            if odds < 1.80: return "1.50-1.80"
-            if odds < 2.20: return "1.80-2.20"
-            if odds < 3.00: return "2.20-3.00"
+            if odds < 1.50:
+                return "< 1.50"
+            if odds < 1.80:
+                return "1.50-1.80"
+            if odds < 2.20:
+                return "1.80-2.20"
+            if odds < 3.00:
+                return "2.20-3.00"
             return "3.00+"
         elif gb == "edge_range":
             edge = p.get("edge", 0.0)
-            if edge < 0.02: return "< 2%"
-            if edge < 0.05: return "2%-5%"
-            if edge < 0.10: return "5%-10%"
+            if edge < 0.02:
+                return "< 2%"
+            if edge < 0.05:
+                return "2%-5%"
+            if edge < 0.10:
+                return "5%-10%"
             return "10%+"
         return p.get("competition") or "Otros"
 
-    segments: Dict[str, List[Dict[str, Any]]] = {}
+    segments: dict[str, list[dict[str, Any]]] = {}
     for p in picks:
         k = _group_key(p)
         segments.setdefault(k, []).append(p)
 
-    items: List[GroupedStatItem] = []
+    items: list[GroupedStatItem] = []
     for seg_name, seg_picks in segments.items():
         if len(seg_picks) < min_sample:
             continue
@@ -560,8 +601,8 @@ def get_grouped_stats(
 
 def detect_data_anomalies(db: Session) -> StatsAnomaliesOut:
     """Scan database for operational data anomalies (invalid odds, negative stakes, probability out of bounds)."""
-    analyses = db.query(AnalysisHistory).all()
-    anomalies: List[DataAnomalyItem] = []
+    analyses = db.query(*PICK_COLUMNS).filter(HAS_PICKS).all()
+    anomalies: list[DataAnomalyItem] = []
 
     for ah in analyses:
         extracted = _extract_picks_from_analysis(ah)
@@ -618,9 +659,10 @@ def export_stats_file(
     db: Session,
     export_format: str = "csv",
     group_by: str = "competition",
-) -> Tuple[bytes, str, str]:
+    **filters: Any,
+) -> tuple[bytes, str, str]:
     """Export filtered stats table to CSV or Excel bytes."""
-    grouped = get_grouped_stats(db, group_by=group_by, min_sample=1)
+    grouped = get_grouped_stats(db, group_by=group_by, min_sample=1, **filters)
     df = pd.DataFrame([item.model_dump() for item in grouped.items])
 
     filename = f"sherlock_admin_stats_{group_by}_{datetime.utcnow().strftime('%Y%m%d_%H%M%S')}"

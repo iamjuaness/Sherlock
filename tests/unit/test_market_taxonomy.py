@@ -1,12 +1,8 @@
-import pytest
 from src.domain.market_taxonomy import (
     MarketFamily,
     MarketSide,
-    extract_market_line,
     line_bucket_for,
     market_group_key,
-    normalize_market_family,
-    normalize_market_side,
     parse_market,
 )
 

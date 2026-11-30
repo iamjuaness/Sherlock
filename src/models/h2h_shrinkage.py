@@ -5,7 +5,6 @@ Módulo para el suavizado Beta-Binomial de tasas H2H y eliminación de bloqueos 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Tuple
 
 
 @dataclass(frozen=True)

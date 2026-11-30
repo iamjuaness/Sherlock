@@ -5,9 +5,9 @@ Módulo de política de riesgo, Kelly ponderado e inmutable y límites de exposi
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional
+
 from src.domain.stake_engine import (
     RiskPolicy,
     StakeFactors,
@@ -74,7 +74,7 @@ class RiskPolicyConfig:
         }
 
     @classmethod
-    def load(cls, source: str | Path | dict = "data/risk_policy.json") -> "RiskPolicyConfig":
+    def load(cls, source: str | Path | dict = "data/risk_policy.json") -> RiskPolicyConfig:
         if isinstance(source, dict):
             data = source
         else:
@@ -87,7 +87,7 @@ class RiskPolicyConfig:
                 else:
                     return cls()
             try:
-                with open(p, "r", encoding="utf-8") as f:
+                with open(p, encoding="utf-8") as f:
                     data = json.load(f)
             except Exception as exc:
                 import logging
@@ -127,26 +127,23 @@ def _parse_bool_env(var_name: str, default: bool) -> bool:
     return default
 
 
-def load_risk_limits(config: Optional[dict] = None) -> RiskPolicyConfig:
+def load_risk_limits(config: dict | None = None) -> RiskPolicyConfig:
     if config and "risk_policy" in config:
         cfg = RiskPolicyConfig.load(config["risk_policy"])
     elif config and "global_limits" in config:
         cfg = RiskPolicyConfig.load(config)
     else:
         cfg = RiskPolicyConfig.load()
-    
+
     paper_trading = _parse_bool_env(ENV_PAPER_TRADING, True)
     publishing_enabled = _parse_bool_env(ENV_PUBLISHING_ENABLED, True)
 
     if not publishing_enabled:
         mode = PublicationMode.HALTED
-        allows_pub = False
     elif paper_trading:
         mode = PublicationMode.PAPER
-        allows_pub = cfg.allows_publication
     else:
         mode = PublicationMode.LIVE
-        allows_pub = cfg.allows_publication
 
     return RiskPolicyConfig(
         version=cfg.version,
@@ -185,7 +182,7 @@ def compute_final_stake(
     drift_factor: float = 1.0,
     correlation_factor: float = 1.0,
     exposure_factor: float = 1.0,
-    config: Optional[RiskPolicyConfig] = None,
+    config: RiskPolicyConfig | None = None,
 ) -> StakeCalculationResult:
     """
     Calcula el stake final delegando en compute_risk_decision de stake_engine.

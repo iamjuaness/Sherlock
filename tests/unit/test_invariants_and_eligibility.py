@@ -10,39 +10,39 @@ Verifica que:
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
-from src.models.market_probability import (
-    implied_probability,
-    remove_vig_two_way,
-    remove_vig_three_way,
-    compute_clv,
-    blend_model_and_market_probability,
-)
+
 from src.domain.eligibility import (
     BlockReason,
     EligibilityDecision,
     PickSnapshot,
-    is_hard_blocked,
-    record_hard_block,
-    read_hard_blocks,
-    evaluate_soft_filters,
     evaluate_eligibility,
+    evaluate_soft_filters,
+    is_hard_blocked,
+    read_hard_blocks,
+    record_hard_block,
 )
 from src.models.calibration import (
-    HierarchicalCalibrator,
     CalibrationSample,
     compute_sample_weight,
-    walk_forward_calibrate,
-    league_family_side_bucket_key,
     family_side_bucket_key,
+    league_family_side_bucket_key,
+    walk_forward_calibrate,
+)
+from src.models.market_probability import (
+    blend_model_and_market_probability,
+    compute_clv,
+    implied_probability,
+    remove_vig_three_way,
+    remove_vig_two_way,
 )
 from src.models.segment_governance import (
     SegmentStatus,
     evaluate_segment_status,
     get_governance_multipliers,
 )
-from datetime import datetime, timedelta, timezone
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Mercado: Probabilidad sin margen y CLV
@@ -214,7 +214,7 @@ class TestGovernanceMultipliers:
 class TestCalibrationRecencyAndWalkForward:
 
     def test_recent_samples_weigh_more(self):
-        ref_ts = datetime(2026, 10, 5, tzinfo=timezone.utc)
+        ref_ts = datetime(2026, 10, 5, tzinfo=UTC)
         ts_today = ref_ts
         ts_old = ref_ts - timedelta(days=60)
 
@@ -228,7 +228,7 @@ class TestCalibrationRecencyAndWalkForward:
 
     def test_future_timestamps_capped_at_one(self):
         """Timestamps futuros no producen peso > 1.0."""
-        ref_ts = datetime(2026, 10, 5, tzinfo=timezone.utc)
+        ref_ts = datetime(2026, 10, 5, tzinfo=UTC)
         future_ts = ref_ts + timedelta(days=10)
         w = compute_sample_weight(future_ts, ref_ts, half_life_days=30.0)
         assert 0.0 <= w <= 1.0
@@ -237,7 +237,7 @@ class TestCalibrationRecencyAndWalkForward:
         """Walk-forward: train siempre precede al test; no data leakage."""
         import random
         random.seed(42)
-        base_ts = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        base_ts = datetime(2026, 1, 1, tzinfo=UTC)
         samples = []
         for i in range(200):
             samples.append(CalibrationSample(

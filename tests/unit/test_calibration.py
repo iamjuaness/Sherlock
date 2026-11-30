@@ -12,6 +12,7 @@ Invariantes clave:
 
 import math
 import random
+from datetime import UTC
 
 import pytest
 
@@ -106,7 +107,7 @@ def test_curve_is_monotone_after_fit():
     curve = fit_curve(samples)
     curve.validate()
     ys = [curve.apply(x / 100.0) for x in range(0, 101)]
-    for a, b in zip(ys, ys[1:]):
+    for a, b in zip(ys, ys[1:], strict=False):
         assert b >= a - 1e-9
 
 
@@ -353,9 +354,9 @@ def test_reliability_table_reports_gap():
 # ───────────────────────── walk-forward ───────────────────────────────────
 
 def test_walk_forward_produces_oof_predictions():
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
-    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base = datetime(2026, 1, 1, tzinfo=UTC)
     samples = [
         CalibrationSample(
             prob=s.prob, hit_value=s.hit_value, market_family="goals",

@@ -9,9 +9,8 @@ Corresponden a la "Suite mínima de pruebas -> Modelos" del audit:
 
 import pytest
 
-from src.domain.settlement import Outcome, Side
+from src.domain.settlement import Side
 from src.models.count_negative_binomial import (
-    CountPMF,
     convolve,
     dispersion_r,
     nbinom_pmf,
@@ -20,7 +19,6 @@ from src.models.count_negative_binomial import (
     total_count_pmf,
     under_over_probabilities,
 )
-
 
 # ───────────────────────────── PMF ─────────────────────────────────────────
 
@@ -105,8 +103,8 @@ def test_integer_line_has_push_and_half_line_does_not():
 
 def test_over_probability_decreases_with_line():
     args = (4.5, 8.0, 4.0, 7.5)
-    overs = [under_over_probabilities(l, *args)[1]
-             for l in (6.5, 7.5, 8.5, 9.5, 10.5)]
+    overs = [under_over_probabilities(ln, *args)[1]
+             for ln in (6.5, 7.5, 8.5, 9.5, 10.5)]
     assert overs == sorted(overs, reverse=True)
 
 

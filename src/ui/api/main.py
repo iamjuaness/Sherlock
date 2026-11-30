@@ -2,32 +2,32 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
 from src.core.database import get_db, init_db
 from src.core.season_starts import request_season_starts_refresh
-from fastapi.staticfiles import StaticFiles
-from fastapi import Request
-import os
-from fastapi.middleware.cors import CORSMiddleware
-from contextlib import asynccontextmanager
 from src.ui.api.admin_routes import admin_router
+from src.ui.api.routes import (
+    analysis_routes,
+    audit_routes,
+    calibration_routes,
+    catalog_routes,
+    closing_odds_routes,
+    comparator_routes,
+    leagues_routes,
+    ml_routes,
+    prefill_routes,
+    results_routes,
+    stats_routes,
+    web_routes,
+)
 from src.ui.api.routes.analysis_routes import rename_competition_matches
 from src.ui.api.shared import WEB_DIR
-from src.ui.api.routes import (
-    web_routes,
-    catalog_routes,
-    prefill_routes,
-    closing_odds_routes,
-    results_routes,
-    comparator_routes,
-    analysis_routes,
-    stats_routes,
-    leagues_routes,
-    audit_routes,
-    pick_rules_routes,
-    ml_routes,
-    calibration_routes,
-)
 
 """FastAPI application – Sherlock REST API."""
 
@@ -111,6 +111,5 @@ app.include_router(analysis_routes.router)
 app.include_router(stats_routes.router)
 app.include_router(leagues_routes.router)
 app.include_router(audit_routes.router)
-app.include_router(pick_rules_routes.router)
 app.include_router(ml_routes.router)
 app.include_router(calibration_routes.router)

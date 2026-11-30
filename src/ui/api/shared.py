@@ -1,35 +1,36 @@
 """Helpers y estado compartido de la API (extraídos de main.py)."""
 
 from __future__ import annotations
-from typing import Any
 
-from datetime import datetime
-from typing import Optional
-from src.ui.api.odds_consistency import drop_inconsistent_line_markets
-import json
 import asyncio
+import glob
+import json
+import os
+import sqlite3
+from datetime import datetime
+from functools import partial, wraps
+from typing import TYPE_CHECKING, Any
+
 from fastapi.responses import StreamingResponse
-from sqlalchemy.orm import Session
+from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from sqlalchemy import or_
-from src.core.domain import Sport, AnalysisHistory
-from src.core.season_starts import request_season_starts_refresh
+from sqlalchemy.orm import Session
+
+from src.core.domain import AnalysisHistory, Sport
 from src.core.entity_resolver import competition_filter
+from src.core.prediction.score_matrix import split_asian_line
+from src.core.season_starts import request_season_starts_refresh
+from src.ui.api.compare_models import CompareResponse, FootballCompareRequest
+from src.ui.api.odds_consistency import drop_inconsistent_line_markets
 from src.ui.api.schemas import (
     AnalysisHistoryOut,
 )
-from src.ui.api.compare_models import FootballCompareRequest, CompareResponse
-from src.core.prediction.score_matrix import split_asian_line
-from fastapi.templating import Jinja2Templates
-import os
-from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pandas se importa solo donde se usa (carga lenta en cada worker)
     import pandas as pd
 import time
 from threading import Lock
-from typing import List
-
 
 _API_DIR = os.path.dirname(__file__)
 
@@ -126,22 +127,52 @@ def _sum_stake_from_picks(picks_calculados) -> float | None:
 
 _stats_cache: dict = {}
 _stats_cache_lock = Lock()
-_STATS_TTL: float = 30.0  # seconds — fallback; explicit invalidation is the primary mechanism
+_STATS_MAX_AGE: float = 600.0  # seconds; bounds results that depend on "now" (date presets)
+_DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "..", "..", "data")
+_version_conns: dict = {}
 
 
-def _get_cache(key: str):
-    """Return cached value if still fresh, else None."""
+def _data_version(db_path: str) -> tuple:
+    """Changes whenever the SQLite data or any data/*.json rules file changes."""
     with _stats_cache_lock:
-        entry = _stats_cache.get(key)
-        if entry and (time.monotonic() - entry["ts"]) < _STATS_TTL:
-            return entry["data"]
-    return None
+        conn = _version_conns.get(db_path)
+        if conn is None:
+            conn = _version_conns[db_path] = sqlite3.connect(db_path, check_same_thread=False)
+        # data_version moves on every commit made by another connection or process.
+        db_version = conn.execute("PRAGMA data_version").fetchone()[0]
+    files = sorted(glob.glob(os.path.join(_DATA_DIR, "*.json")))
+    return db_version, tuple((f, os.stat(f).st_mtime_ns) for f in files)
 
 
-def _set_cache(key: str, data) -> None:
-    """Store value in cache with current timestamp."""
-    with _stats_cache_lock:
-        _stats_cache[key] = {"data": data, "ts": time.monotonic()}
+def data_cached(fn=None, *, when=None, max_entries=32):
+    """Cache a read-only endpoint (called with keyword args, incl. `db`) until data changes."""
+    if fn is None:
+        return partial(data_cached, when=when, max_entries=max_entries)
+
+    @wraps(fn)
+    def wrapper(**kwargs):
+        url = kwargs["db"].get_bind().url
+        skip = when is not None and not when(kwargs)
+        if skip or url.get_backend_name() != "sqlite" or url.database in (None, "", ":memory:"):
+            return fn(**kwargs)
+        params = sorted((k, v) for k, v in kwargs.items() if k != "db")
+        key = (fn.__qualname__, url.database, repr(params))
+        version = _data_version(url.database)  # read first: a concurrent write invalidates
+        with _stats_cache_lock:
+            entry = _stats_cache.get(key)
+        if entry and entry[0] == version and time.monotonic() - entry[1] < _STATS_MAX_AGE:
+            return entry[2]
+        data = fn(**kwargs)
+        with _stats_cache_lock:
+            _stats_cache.pop(key, None)
+            _stats_cache[key] = (version, time.monotonic(), data)
+            # Oldest first: each filter combination is a new key.
+            own = [k for k in _stats_cache if k[0] == key[0]]
+            for old_key in own[:-max_entries]:
+                del _stats_cache[old_key]
+        return data
+
+    return wrapper
 
 
 def _invalidate_stats_cache() -> None:
@@ -162,7 +193,7 @@ def _load_season_starts() -> dict:
     if _SEASON_STARTS_CACHE is None:
         try:
             abs_path = os.path.abspath(_SEASON_STARTS_PATH)
-            with open(abs_path, "r", encoding="utf-8") as f:
+            with open(abs_path, encoding="utf-8") as f:
                 _SEASON_STARTS_CACHE = json.load(f)
         except Exception:
             _SEASON_STARTS_CACHE = {}
@@ -230,6 +261,7 @@ def get_season_start(
 def get_season_start_db(db: Session, competition: str, season: str | None) -> datetime | None:
     """start_date de la temporada en la tabla season_starts (la más temprana de sus partes/mitades)."""
     import re
+
     from src.core.domain import SeasonStart
     from src.core.entity_resolver import find_competition_id
 
@@ -269,6 +301,7 @@ def _compute_league_season_corners(
         return None
 
     import re
+
     from src.core.database import SessionLocal
 
     db_created = False
@@ -610,7 +643,6 @@ def _annotate_best_bookmaker(
     # #51: Maldición del ganador (Winner's Curse)
     # Al escoger la mejor cuota entre K casas, la cuota máxima tiende a sobreestimar el valor por ruido estadístico.
     # Descontamos incertidumbre: discount = 0.01 / sqrt(n_sources) sobre EV y edge.
-    n_sources = len(bookmaker_map) if bookmaker_map else 0
     # Si hay múltiples casas mapeadas
     has_shopping = (
         any(isinstance(v, dict) and len(v) > 1 for v in bookmaker_map.values())
@@ -796,7 +828,7 @@ async def _enrich_with_results(
     away: str,
     response: CompareResponse,
     db: Session,
-    match_date: Optional[str] = None,
+    match_date: str | None = None,
 ):
     """Busca si el partido ya tiene resultados en la BD y marca acierto/fallo en el vuelo."""
     from datetime import datetime, timedelta
@@ -828,14 +860,14 @@ async def _enrich_with_results(
         .filter(
             AnalysisHistory.sport == sport,
             AnalysisHistory.match_title == f"{home} vs {away}",
-            AnalysisHistory.final_score_home != None,
+            AnalysisHistory.final_score_home.is_not(None),
             (
                 (
                     (AnalysisHistory.match_date >= date_start)
                     & (AnalysisHistory.match_date <= date_end)
                 )
                 | (
-                    (AnalysisHistory.match_date == None)
+                    (AnalysisHistory.match_date.is_(None))
                     & (AnalysisHistory.date >= date_start)
                     & (AnalysisHistory.date <= date_end)
                 )
@@ -848,6 +880,7 @@ async def _enrich_with_results(
     # 2. Si no hay exacto, buscar con ambos nombres pero respetando orden + fecha cercana
     if not history:
         from sqlalchemy import and_, or_
+
         from src.core.entity_resolver import find_team_id
 
         _hid, _aid = find_team_id(db, home), find_team_id(db, away)
@@ -866,14 +899,14 @@ async def _enrich_with_results(
             .filter(
                 AnalysisHistory.sport == sport,
                 _teams_filter,
-                AnalysisHistory.final_score_home != None,
+                AnalysisHistory.final_score_home.is_not(None),
                 (
                     (
                         (AnalysisHistory.match_date >= date_start)
                         & (AnalysisHistory.match_date <= date_end)
                     )
                     | (
-                        (AnalysisHistory.match_date == None)
+                        (AnalysisHistory.match_date.is_(None))
                         & (AnalysisHistory.date >= date_start)
                         & (AnalysisHistory.date <= date_end)
                     )
@@ -978,9 +1011,6 @@ class SeasonAuditPayload(BaseModel):
 # ---------------------------------------------------------------------------
 # Pick Rules & Profitable Leagues
 # ---------------------------------------------------------------------------
-PICK_RULES_PATH = os.path.join(
-    os.path.dirname(__file__), "..", "..", "..", "data", "pick_rules.json"
-)
 PROFITABLE_LEAGUES_PATH = os.path.join(
     os.path.dirname(__file__), "..", "..", "..", "data", "profitable_leagues.json"
 )
@@ -990,7 +1020,7 @@ def get_profitable_leagues() -> set[str]:
     if not os.path.exists(PROFITABLE_LEAGUES_PATH):
         return set()
     try:
-        with open(PROFITABLE_LEAGUES_PATH, "r", encoding="utf-8") as f:
+        with open(PROFITABLE_LEAGUES_PATH, encoding="utf-8") as f:
             content = f.read().strip()
             if content:
                 data = json.loads(content)
@@ -1026,25 +1056,25 @@ class BlacklistMarketRequest(BaseModel):
 
 class BlacklistMarketsBatchRequest(BaseModel):
     league: str
-    markets: List[str]
+    markets: list[str]
 
 
 class SegmentGovernanceActionRequest(BaseModel):
     league: str
     market_name: str
     action: str  # "block", "reduce", "reset"
-    stake_multiplier: Optional[float] = None
+    stake_multiplier: float | None = None
 
 
 class SegmentGovernanceBatchActionRequest(BaseModel):
     league: str
-    markets: List[str]
+    markets: list[str]
     action: str  # "block", "reduce", "reset"
-    stake_multiplier: Optional[float] = None
+    stake_multiplier: float | None = None
 
 
 def _update_segment_governance_file(
-    league: str, market_name: str, action: str, stake_multiplier: Optional[float] = None
+    league: str, market_name: str, action: str, stake_multiplier: float | None = None
 ) -> str:
     """Actualiza data/segment_governance.json para un mercado o segmento determinado."""
     from src.domain.market_taxonomy import parse_market
@@ -1073,7 +1103,7 @@ def _update_segment_governance_file(
     data = {}
     if os.path.exists(gov_path) and os.path.getsize(gov_path) > 0:
         # Sin try/except: un archivo corrupto no debe reemplazarse por uno casi vacío.
-        with open(gov_path, "r", encoding="utf-8") as f:
+        with open(gov_path, encoding="utf-8") as f:
             data = json.load(f)
 
     if "segments" not in data or not isinstance(data["segments"], dict):
@@ -1166,12 +1196,6 @@ class ReduceStakeMarketRequest(BaseModel):
     league: str
     market_name: str
     stake_modifier: float = 0.5
-
-
-class RuleSimulationRequest(BaseModel):
-    market_family: str
-    market_side: str
-    conditions: list[dict]
 
 
 def get_market_name(selection: str) -> str:
@@ -1506,7 +1530,7 @@ def _resolve_ou_outcome(total: float | None, line: float | None, side: str) -> P
     if total is None or line is None:
         return None
     lines = split_asian_line(line)
-    results = [_settle_total_line(total, l, side) for l in lines]
+    results = [_settle_total_line(total, ln, side) for ln in lines]
     return _combine_split_outcomes(results)
 
 
@@ -1692,7 +1716,7 @@ def _extract_line(text: str, prefix: str) -> float | None:
             match = re.search(r"(\d+(\.\d+)?)", parts[1])
             if match:
                 return float(match.group(1))
-    except:
+    except Exception:
         pass
     return None
 
@@ -1785,7 +1809,7 @@ def _populate_history_extra_fields(
                 if isinstance(out.compare_response_snapshot, str):
                     try:
                         out.compare_response_snapshot = json.loads(out.compare_response_snapshot)
-                    except:
+                    except Exception:
                         pass
 
                 if isinstance(out.compare_response_snapshot, dict):

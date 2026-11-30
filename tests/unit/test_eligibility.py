@@ -6,11 +6,12 @@ pasar de publicable a bloqueado, nunca al revés. Ninguna secuencia de
 reevaluaciones puede limpiar un bloqueo duro.
 """
 
+from dataclasses import FrozenInstanceError
+
 import pytest
 
 from src.domain.eligibility import (
     BINARY_FAMILIES,
-    DEFAULT_THRESHOLDS,
     HARD_BLOCKS,
     HIGH_VARIANCE_FAMILIES,
     POLICY_VERSION,
@@ -271,7 +272,7 @@ def test_merge_unions_hard_and_takes_latest_soft():
 
 def test_decision_is_immutable():
     d = EligibilityDecision()
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         d.hard_blocks = frozenset({BlockReason.RULE_BLOCKED})  # type: ignore
 
 

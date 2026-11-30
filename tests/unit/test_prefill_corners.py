@@ -3,13 +3,14 @@ Tests para verificar el cálculo de corners por partido de la liga/temporada
 en el momento en que Watson manda los datos a Sherlock (/api/v1/prefill).
 """
 
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
 from fastapi.testclient import TestClient
 
 from src.ui.api.main import app
+from src.ui.api.routes.prefill_routes import push_prefill
 from src.ui.api.shared import _compute_league_season_corners
-from src.ui.api.routes.prefill_routes import push_prefill, prefill_store
 
 
 @pytest.fixture
@@ -96,6 +97,7 @@ def test_push_prefill_calculates_and_sets_corners(league_corners):
     res = asyncio.run(push_prefill(watson_payload))
     assert res["status"] == "ok"
 
+    # Import local: push_prefill reasigna el global.
     from src.ui.api.routes.prefill_routes import prefill_store
     assert prefill_store is not None
     assert "league_stats" in prefill_store

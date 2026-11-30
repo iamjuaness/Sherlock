@@ -1,5 +1,8 @@
-import pytest
-from src.models.segment_governance import SegmentStatus, evaluate_segment_status, get_governance_multipliers
+from src.models.segment_governance import (
+    SegmentStatus,
+    evaluate_segment_status,
+    get_governance_multipliers,
+)
 
 
 def test_segment_governance_config():

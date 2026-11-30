@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import json
-from fastapi import HTTPException
+
+from fastapi import APIRouter, HTTPException
 
 from src.ui.api.shared import SeasonAuditPayload
-from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -27,4 +27,4 @@ def save_season_audit(payload: SeasonAuditPayload):
             )
         return {"status": "ok", "path": file_path}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e

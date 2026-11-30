@@ -4,9 +4,7 @@ Modelos directos de conteo para totales de goles, córners, tarjetas y tiros a p
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
 
 
 @dataclass
@@ -15,12 +13,12 @@ class DirectCountPrediction:
     dispersion_alpha: float
     data_completeness: float
     model_version: str = "v1"
-    details: Dict[str, float] = field(default_factory=dict)
+    details: dict[str, float] = field(default_factory=dict)
 
 
 def predict_direct_total(
-    home_recent: List[float],
-    away_recent: List[float],
+    home_recent: list[float],
+    away_recent: list[float],
     league_base_mean: float,
     shrinkage_factor: float = 0.3,
     half_life: float = 10.0,
@@ -53,9 +51,9 @@ def predict_direct_total(
 
 
 def predict_cards_total(
-    home_fouls: Optional[float],
-    away_fouls: Optional[float],
-    referee_cards_mean: Optional[float],
+    home_fouls: float | None,
+    away_fouls: float | None,
+    referee_cards_mean: float | None,
     league_cards_mean: float = 4.5,
     expected_goal_diff: float = 0.0,
 ) -> DirectCountPrediction:

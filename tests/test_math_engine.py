@@ -1,13 +1,13 @@
 """Tests unitarios para el motor estadístico matemático por liga (Sherlock Math Engine)."""
 
-import math
 import unittest
+
 from src.core.math_engine import (
     LeagueMathEngine,
     calculate_dixon_coles_matrix,
     calculate_weighted_average,
-    estimate_nb_dispersion,
     dixon_coles_tau,
+    estimate_nb_dispersion,
 )
 
 
@@ -149,7 +149,6 @@ class TestLeagueMathEngine(unittest.TestCase):
         # El valor exacto depende de los archivos de calibración en data/calibration/,
         # que se actualizan con datos reales, por lo que no se testea un valor hardcodeado.
         prob_high = apply_calibration(80.0, 1.85, "goals")
-        prob_mid = apply_calibration(50.0, 1.85, "goals")
         prob_low = apply_calibration(20.0, 1.85, "goals")
         self.assertIsInstance(prob_high, float)
         self.assertGreaterEqual(prob_high, 0.0)

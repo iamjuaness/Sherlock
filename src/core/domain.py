@@ -8,27 +8,26 @@ from __future__ import annotations
 
 import enum
 import uuid
-
-from datetime import date, datetime
+from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     Column,
     DateTime,
     Enum,
     Float,
     ForeignKey,
-    String,
-    UniqueConstraint,
     Integer,
-    Boolean,
+    String,
     Text,
+    UniqueConstraint,
+    event,
 )
-from sqlalchemy import event, inspect as _sa_inspect
+from sqlalchemy import inspect as _sa_inspect
 from sqlalchemy.orm import relationship
 
 from src.core.compressed_text import CompressedText
 from src.core.database import Base
-
 
 # ---------------------------------------------------------------------------
 # Enums
@@ -363,7 +362,7 @@ class AnalysisHistory(Base):
     has_odds = Column(Boolean, default=False, nullable=False, index=True, server_default="0")
     needs_recalc = Column(Boolean, default=True, nullable=False, index=True, server_default="1")
     last_recalculated_at = Column(DateTime, nullable=True)
-    
+
     # Pre-calculated prior statistics & windows
     pre_match_stats = Column(Text, nullable=True)      # JSON: Liga y estadísticas generales/local/visitante previas
     recent_form_stats = Column(Text, nullable=True)    # JSON: Ventanas de últimos 5, 10 y 15 partidos de A y B

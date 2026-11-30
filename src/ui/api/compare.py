@@ -1,22 +1,24 @@
 from __future__ import annotations
 
-from typing import Optional
 import json
-import os, math
+import logging
+import math
+import os
 import re
 import time
-import logging
+from collections.abc import Iterable
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
+
 from dotenv import load_dotenv
-from typing import Any, Iterable
+
 from src.core.pick_rules_engine import (
-    evaluate_pick_rules,
-    resolve_match_picks_correlation as engine_resolve_match_picks_correlation,
-    load_pick_rules_data,
-    StatSource,
+    load_correlation_rules,
 )
-from datetime import datetime, timezone
-from src.domain.settlement import ReturnDistribution
+from src.core.pick_rules_engine import (
+    resolve_match_picks_correlation as engine_resolve_match_picks_correlation,
+)
 from src.domain.eligibility import (
     DEFAULT_THRESHOLDS,
     BlockReason,
@@ -25,35 +27,37 @@ from src.domain.eligibility import (
     evaluate_eligibility,
     hard_blocks_from_flags,
 )
-from src.models.count_negative_binomial import (
-    under_over_probabilities as _nb_under_over_probabilities,
+from src.domain.market_taxonomy import (
+    market_group_key,
+    normalize_market_family,
+    parse_market,
 )
+from src.domain.settlement import ReturnDistribution
+
 # ── Nueva Arquitectura: Stake Engine, Trazabilidad, Taxonomía de Mercado ──
 from src.domain.stake_engine import (
     compute_edge,
 )
-from src.domain.market_taxonomy import (
-    parse_market,
-    market_group_key,
-    normalize_market_family,
+from src.models.count_negative_binomial import (
+    under_over_probabilities as _nb_under_over_probabilities,
 )
+
 # ── Portfolio: control de sobreexposición simultánea por jornada ──
 from src.models.market_probability import blend_model_and_market_probability
 
 load_dotenv()
 
 
-from src.core.prediction.score_matrix import (  # usado internamente (definido en src/core/prediction)
+from src.core.prediction.score_matrix import (  # usado internamente (definido en src/core/prediction)  # noqa: E402  (load_dotenv() va antes)
     _poisson_over_under,
 )
-
-from src.ui.api.compare_models import (
+from src.ui.api.compare_models import (  # noqa: E402  (load_dotenv() va antes)
+    FootballCompareRequest,
     FootballTeamStats,
     LeagueStats,
-    FootballCompareRequest,
-    ValueIndicator,
-    StatComparison,
     ProjectedLine,
+    StatComparison,
+    ValueIndicator,
 )
 
 logger = logging.getLogger("sherlock.compare")
@@ -102,7 +106,7 @@ def _sanitize_and_fill_team_stats(team: FootballTeamStats) -> FootballTeamStats:
         t.shots_inside_box = t.shots_inside_box_per_game
     elif t.shots_inside_box_per_game <= 0.0 and t.shots_inside_box > 0.0:
         t.shots_inside_box_per_game = t.shots_inside_box
-        
+
     if t.shots_outside_box <= 0.0 and t.shots_outside_box_per_game > 0.0:
         t.shots_outside_box = t.shots_outside_box_per_game
     elif t.shots_outside_box_per_game <= 0.0 and t.shots_outside_box > 0.0:
@@ -184,11 +188,12 @@ def _sanitize_and_fill_team_stats(team: FootballTeamStats) -> FootballTeamStats:
 
 
 def _implied_probability(odds: float | None) -> float:
-    if odds is None or odds <= 0: return 0.0
+    if odds is None or odds <= 0:
+        return 0.0
     return (1.0 / odds) * 100.0
 
 
-def _stat_comparison(label: str, key: str, hv: Optional[float], av: Optional[float],
+def _stat_comparison(label: str, key: str, hv: float | None, av: float | None,
                      higher_is_better: bool = True) -> StatComparison:
     if hv is None and av is None:
         adv = "even"
@@ -205,11 +210,11 @@ def _stat_comparison(label: str, key: str, hv: Optional[float], av: Optional[flo
     return StatComparison(key=key, label=label, home_value=hv, away_value=av, advantage=adv)
 
 
-def _to_naive_utc(dt: Optional[datetime]) -> Optional[datetime]:
+def _to_naive_utc(dt: datetime | None) -> datetime | None:
     """Normaliza un datetime a naive-UTC para permitir comparaciones seguras
     entre fechas que pueden venir con o sin zona horaria."""
     if dt is not None and dt.tzinfo is not None:
-        return dt.astimezone(timezone.utc).replace(tzinfo=None)
+        return dt.astimezone(UTC).replace(tzinfo=None)
     return dt
 
 
@@ -277,7 +282,7 @@ def _fair_probabilities_from_odds(*odds_list: float | None) -> list[float]:
 # League Reliability Score
 # ───────────────────────────────────────────────────────────────
 
-def _compute_league_reliability_score(league: "LeagueStats") -> float:
+def _compute_league_reliability_score(league: LeagueStats) -> float:
     """
     Calcula un score de confiabilidad de la liga (LRS) en rango [0.15, 1.0].
 
@@ -376,10 +381,10 @@ CALIBRATION_ARTIFACT_PATH = os.getenv(
 # Ruta configurable; fallback al JSON generado por update_governance.py.
 GOVERNANCE_PATH = os.getenv("SHERLOCK_GOVERNANCE_PATH", "data/segment_governance.json")
 
-_governance_cache: "dict[str, Any]" = {"mtime": None, "data": None}
+_governance_cache: dict[str, Any] = {"mtime": None, "data": None}
 
 # Factores de stake por status de gobernanza (unificados con src.models.segment_governance)
-_STATUS_MULTIPLIERS: "dict[str, float]" = {
+_STATUS_MULTIPLIERS: dict[str, float] = {
     "blocked":      0.0,   # bloqueo duro: stake cero -> SEGMENT_GOVERNANCE_BLOCKED
     "reduced":      0.25,  # stake reducido a 25% (unificado con get_governance_multipliers)
     "watch":        0.50,  # stake en vigilancia al 50%
@@ -388,7 +393,7 @@ _STATUS_MULTIPLIERS: "dict[str, float]" = {
 }
 
 
-def get_segment_governance() -> "dict":
+def get_segment_governance() -> dict:
     """
     Devuelve el artefacto de gobernanza completo, recargandolo si cambio en disco.
 
@@ -404,10 +409,10 @@ def get_segment_governance() -> "dict":
         return _governance_cache["data"]
 
     if mtime is None:
-        data: "dict" = {}
+        data: dict = {}
     else:
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 data = json.load(f)
             logger.info(
                 "Gobernanza cargada: %d segmentos (active=%s blocked=%s reduced=%s watch=%s).",
@@ -427,12 +432,12 @@ def get_segment_governance() -> "dict":
 
 
 def _get_governance_multiplier(
-    segment_key: "str",
-    league: "str | None" = None,
-    family: "str | None" = None,
-    side: "str | None" = None,
-    bucket: "str | None" = None,
-) -> "tuple[str, float, float, float]":
+    segment_key: str,
+    league: str | None = None,
+    family: str | None = None,
+    side: str | None = None,
+    bucket: str | None = None,
+) -> tuple[str, float, float, float]:
     """
     Resuelve el status de gobernanza y el multiplicador de stake para un segmento.
 
@@ -450,14 +455,14 @@ def _get_governance_multiplier(
     Si el segmento no esta en el artefacto, devuelve ('active', 1.0, 0.0).
     """
     gov = get_segment_governance()
-    segments: "dict" = gov.get("segments", {})
-    segment_meta: "dict" = gov.get("segment_meta", {})
+    segments: dict = gov.get("segments", {})
+    segment_meta: dict = gov.get("segment_meta", {})
 
     if not segments:
         return "active", 1.0, 0.0, 0.0
 
     # Construir las claves a buscar en orden de especificidad
-    candidates: "list[str]" = []
+    candidates: list[str] = []
     if segment_key:
         candidates.append(segment_key)
 
@@ -505,7 +510,10 @@ def _get_governance_multiplier(
                 min_edge_add = float(meta["min_edge_add"])
             else:
                 try:
-                    from src.models.segment_governance import SegmentStatus, get_governance_multipliers
+                    from src.models.segment_governance import (
+                        SegmentStatus,
+                        get_governance_multipliers,
+                    )
                     gov_dict = get_governance_multipliers(SegmentStatus(status_str))
                     # min_edge_add viene en porcentaje si el edge se mide en % (ej. 4.0% para 0.04) o en puntos
                     # get_governance_multipliers da 0.04 para REDUCED, 0.02 para WATCH -> 4.0pp y 2.0pp
@@ -524,7 +532,7 @@ def reset_governance_cache() -> None:
     _governance_cache["data"] = None
 
 
-_calibrator_cache: "dict[str, Any]" = {"mtime": None, "obj": None}
+_calibrator_cache: dict[str, Any] = {"mtime": None, "obj": None}
 
 
 def get_calibrator():
@@ -568,22 +576,22 @@ def get_calibrator():
 
 def _coerce_datetime(value: Any) -> datetime | None:
     if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
     if isinstance(value, str):
         try:
             dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+            return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
         except ValueError:
             return None
     return None
 
 
-_version_cache: "dict[str, Any]" = {"mtime": None, "versions": []}
+_version_cache: dict[str, Any] = {"mtime": None, "versions": []}
 
 # Caché para get_calibrator_for_timestamp: evita cargar todos los archivos
 # de history en cada llamada (crítico en recalculate-all paralelo).
 # La clave es un frozenset de (path, mtime) de los archivos cargados.
-_history_cal_cache: "dict[str, Any]" = {"key": None, "cals": None, "path": None, "checked": 0.0}
+_history_cal_cache: dict[str, Any] = {"key": None, "cals": None, "path": None, "checked": 0.0}
 _CAL_RECHECK_SECONDS = 1.0
 
 
@@ -598,7 +606,7 @@ def _build_history_cache_key(artifacts: list) -> frozenset:
     return frozenset(items)
 
 
-def get_calibrator_for_timestamp(predicted_at: "datetime | str | None"):
+def get_calibrator_for_timestamp(predicted_at: datetime | str | None):
     """
     Devuelve el calibrador activo en el momento predicted_at según el historial
     de activaciones.
@@ -712,7 +720,7 @@ def apply_calibration(
     odds: float,
     market_family: str,
     selection: str | None = None,
-    league: "LeagueStats | None" = None,
+    league: LeagueStats | None = None,
     league_name: str | None = None,
     predicted_at_utc: datetime | str | None = None,
 ) -> float:
@@ -856,8 +864,10 @@ def _calculate_display_score(v: ValueIndicator) -> float:
     sample_w = v.sample_size_weight if v.sample_size_weight is not None else 0.5
     s_stability = 40.0 + (sample_w * 50.0)
     if v.odds:
-        if v.odds < 1.60: s_stability = min(100.0, s_stability + 10.0)
-        elif v.odds > 2.50: s_stability = max(20.0, s_stability - 20.0)
+        if v.odds < 1.60:
+            s_stability = min(100.0, s_stability + 10.0)
+        elif v.odds > 2.50:
+            s_stability = max(20.0, s_stability - 20.0)
 
     final_score = s_prob + s_edge + s_data + (s_stability * 0.2)
     return round(min(100.0, final_score), 1)
@@ -888,7 +898,7 @@ def current_eligibility(v: ValueIndicator) -> EligibilityDecision:
 
 def evaluate_pick_eligibility(
     v: ValueIndicator,
-    new_hard_blocks: "Iterable[BlockReason | str]" = (),
+    new_hard_blocks: Iterable[BlockReason | str] = (),
 ) -> EligibilityDecision:
     """
     Evalúa la elegibilidad y ESCRIBE el resultado en el pick.
@@ -931,8 +941,8 @@ def evaluate_pick_eligibility(
 
 def block_pick(
     v: ValueIndicator,
-    *reasons: "BlockReason | str",
-    detail: "str | None" = None,
+    *reasons: BlockReason | str,
+    detail: str | None = None,
 ) -> EligibilityDecision:
     """
     Emite uno o más bloqueos duros sobre un pick. Operación irreversible.
@@ -1151,7 +1161,7 @@ def _calculate_kelly_fraction(
     kelly_multiplier: float = 0.25,
     hard_cap: float = 0.25,
     push_prob: float = 0.0,
-    distribution: "ReturnDistribution | None" = None,
+    distribution: ReturnDistribution | None = None,
 ) -> float:
     """
     Kelly fraccional calculado sobre la DISTRIBUCIÓN COMPLETA de retornos.
@@ -1195,7 +1205,7 @@ def _calculate_kelly_fraction(
 
 def _value_indicator(
     sel, odds, modelp, h=None, a=None, overround=100.0, push_p=0.0,
-    league: "LeagueStats | None" = None, league_name: str | None = None,
+    league: LeagueStats | None = None, league_name: str | None = None,
     odds_obj: Any = None, match_date: datetime | str | None = None,
     market_novig_pct: float | None = None,
 ):
@@ -1218,13 +1228,12 @@ def _value_indicator(
     mkt_family = str(mk.family)           # familia canónica (goals, corners, cards, etc.)
     mkt_side   = mk.side
     mkt_bucket = mk.line_bucket or "no_line"
-    mkt_line   = mk.line
 
     resolved_league_name = league_name or (getattr(league, "name", None) if league else None)
     # El segment_key usa la familia CANÓNICA para coincidir con segment_governance.json
     seg_key = market_group_key(resolved_league_name, mkt_family, mkt_side, mkt_bucket)
 
-    pred_ts = match_date if match_date is not None else datetime.now(timezone.utc).isoformat()
+    pred_ts = match_date if match_date is not None else datetime.now(UTC).isoformat()
     pred_ts_str = pred_ts.isoformat() if isinstance(pred_ts, datetime) else str(pred_ts)
 
     # ── 2. Calibración Jerárquica ────────────────────────────────────────
@@ -1291,7 +1300,6 @@ def _value_indicator(
 
     # ── 5. League Reliability Score (calculado antes del blend) ──
     lrs_penalty = 0.0
-    p = calibrated_p / 100.0
 
     # ── 6. Gobernanza de Segmento ────────────────────────────────────────
     gov_status, gov_multiplier, gov_drift, gov_min_edge_add = _get_governance_multiplier(
@@ -1307,10 +1315,14 @@ def _value_indicator(
     var_tier = get_market_variance_tier(sel)
     dq_score = get_data_quality_score(sel, h, a) if h and a else None
 
-    if   ev > 0.15:  rating = "🔥 STRONG VALUE"
-    elif ev > 0.07:  rating = "✅ VALUE"
-    elif ev > 0.02:  rating = "⚖️ MARGINAL"
-    else:            rating = "❌ NO VALUE"
+    if   ev > 0.15:
+        rating = "🔥 STRONG VALUE"
+    elif ev > 0.07:
+        rating = "✅ VALUE"
+    elif ev > 0.02:
+        rating = "⚖️ MARGINAL"
+    else:
+        rating = "❌ NO VALUE"
 
     # ── 8. Stake Engine ──────────────────────────────────────────────────
     market_lrs_factor = 1.0
@@ -1380,7 +1392,6 @@ def _value_indicator(
 
     # ── 9. Componentes de fiabilidad (para trazabilidad) ─────────────────
     dq_factor = (dq_score / 100.0) if dq_score is not None else 0.7
-    reliability_score = round(lrs * dq_factor, 4)
     reliability_comps = {
         "lrs": round(lrs, 4),
         "data_quality_factor": round(dq_factor, 4),
@@ -1454,12 +1465,6 @@ def _value_indicator(
         block_pick(v, BlockReason.SEGMENT_GOVERNANCE_BLOCKED,
                    detail=f"Segmento '{seg_key}' bloqueado por gobernanza (drift={gov_drift:.3f}).")
         logger.debug("Gobernanza: pick '%s' bloqueado por segmento '%s'.", sel, seg_key)
-
-    # ── Reglas estadísticas: bloqueo duro ────────────────────────────────
-    # También en picks en blacklist: si la regla de liga se levanta, este bloqueo sigue.
-    if h is not None and a is not None:
-        if is_pick_blocked_by_rules(sel, h, a, odds_obj):
-            block_pick(v, BlockReason.RULE_BLOCKED)
 
     return v
 
@@ -1636,7 +1641,7 @@ def _market_family(text: str) -> str:
 
 def _market_side(text: str) -> str:
     s = _normalize_text(text)
-    
+
     patterns = [
         (r'\b(over|más\s+de|mas\s+de)\b', "over"),
         (r'\b(under|menos\s+de)\b', "under"),
@@ -1650,11 +1655,11 @@ def _market_side(text: str) -> str:
         (r'\b(x2|draw_away)\b', "draw_away"),
         (r'\b(12|home_away)\b', "home_away"),
     ]
-    
+
     for pattern, side in patterns:
         if re.search(pattern, s):
             return side
-    
+
     return "none"
 
 
@@ -1677,31 +1682,9 @@ def _market_line(text: str) -> float | None:
     return float(match.group(1).replace(",", "."))
 
 
-def is_pick_blocked_by_rules(selection: str, home: "FootballTeamStats", away: "FootballTeamStats", odds_obj: Any = None) -> bool:
-    """
-    Checks pick_rules.json using the unified pick_rules_engine.
-    If a rule is enabled for this pick's market family/side and any of its
-    conditions is NOT met, returns True (the pick should be blocked).
-    If all conditions pass, or no matching enabled rule exists, returns False.
-    """
-    try:
-        rules_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "data", "pick_rules.json")
-        rules_list, _ = load_pick_rules_data(rules_path)
-        if not rules_list:
-            return False
-
-        stat_source = StatSource.from_team_stats(home, away, odds_obj)
-        blocked, _ = evaluate_pick_rules(selection, stat_source, rules_list)
-        return blocked
-    except Exception as e:
-        import logging
-        logging.getLogger("sherlock.pick_rules").error(f"Error evaluating pick rules in compare: {e}")
-        return False
-
-
 def resolve_match_picks_correlation(
     candidates: list[ValueIndicator],
-    correlation_rules: Optional[dict] = None
+    correlation_rules: dict | None = None
 ) -> list[ValueIndicator]:
     """
     Filtra picks correlacionados en un mismo evento garantizando
@@ -1710,8 +1693,7 @@ def resolve_match_picks_correlation(
     Nota: max_picks_per_match y max_total_stake fueron removidos por completo (#72).
     """
     if correlation_rules is None:
-        rules_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "data", "pick_rules.json")
-        _, correlation_rules = load_pick_rules_data(rules_path)
+        correlation_rules = load_correlation_rules()
 
     return engine_resolve_match_picks_correlation(
         candidates,
@@ -1726,7 +1708,7 @@ def _load_league_penalties(data_path: str):
     mtime = os.stat(data_path).st_mtime_ns
     hit = _LEAGUE_PENALTIES_CACHE.get(data_path)
     if hit is None or hit[0] != mtime:
-        with open(data_path, "r", encoding="utf-8") as f:
+        with open(data_path, encoding="utf-8") as f:
             content = f.read().strip()
         hit = (mtime, json.loads(content) if content else None)
         _LEAGUE_PENALTIES_CACHE[data_path] = hit
@@ -1770,7 +1752,6 @@ def is_market_blacklisted_for_league(
     Las reglas sin línea, con línea null o vacía se consideran generales.
     Una regla con línea específica solo coincide con esa línea.
     """
-    import json
     import logging
     from decimal import Decimal, InvalidOperation
 
@@ -1935,7 +1916,7 @@ def get_market_stake_modifier_for_league(league_name: str, selection: str, categ
 
             if match_family and match_side:
                 rule_cat = rule.get("category")
-                
+
                 def normalize_cat(c: str | None) -> str | None:
                     if not c:
                         return None
@@ -2139,7 +2120,7 @@ def _support_under_goals(line: float, h, a, proj: list, vi=None) -> tuple[float,
     No asume simetría estricta con el Over para líneas bajas (Under 2.5).
     """
     stat_over, proj_over = _support_over_goals(line, h, a, proj, vi)
-    
+
     raw_under_stat = 100.0 - stat_over
     raw_under_proj = 100.0 - proj_over
 
@@ -2149,7 +2130,7 @@ def _support_under_goals(line: float, h, a, proj: list, vi=None) -> tuple[float,
     if line <= 2.5:
         # Descuento base por entropía del juego (penaltis, rojas, tiempo añadido)
         variance_discount = 5.5
-        
+
         # Si la probabilidad cruda es excesivamente alta (>70%), aplicar contracción (shrinkage)
         if raw_under_stat > 65.0:
             excess = raw_under_stat - 65.0
@@ -2284,10 +2265,10 @@ def _support_draw(h, a, proj: list, vi=None) -> tuple[float, float]:
     return stat, _clip_0_100(proj_score)
 
 def _support_double_chance(
-    side: str, 
-    h, 
-    a, 
-    proj: list, 
+    side: str,
+    h,
+    a,
+    proj: list,
     vi=None
 ) -> tuple[float, float]:
     """
@@ -2536,9 +2517,9 @@ def _canonical_pick_signature(selection: str) -> tuple[str, str, float | None]:
     return family, side, line
 
 
-def _deduplicate_correlated_picks(values: list["ValueIndicator"]) -> list["ValueIndicator"]:
+def _deduplicate_correlated_picks(values: list[ValueIndicator]) -> list[ValueIndicator]:
     DEDUP_FAMILIES = {"goals", "corners", "cards", "shots", "shots_target"}
-    
+
     # NUEVO: Límite máximo de picks por familia de mercado
     MAX_PICKS_PER_FAMILY = {
         "goals": 1,
@@ -2548,8 +2529,8 @@ def _deduplicate_correlated_picks(values: list["ValueIndicator"]) -> list["Value
         "shots_target": 1
     }
 
-    groups: dict[tuple[str, str], list["ValueIndicator"]] = {}
-    non_dedup: list["ValueIndicator"] = []
+    groups: dict[tuple[str, str], list[ValueIndicator]] = {}
+    non_dedup: list[ValueIndicator] = []
 
     for v in values:
         family, side, _ = _canonical_pick_signature(v.selection)
@@ -2563,8 +2544,8 @@ def _deduplicate_correlated_picks(values: list["ValueIndicator"]) -> list["Value
     #  - 1 pick   → se conserva tal cual
     #  - 2 picks  → solo el de mayor EV
     #  - 3+ picks → los 2 con mayor EV
-    best_picks: list["ValueIndicator"] = []
-    for (family, side), group in groups.items():
+    best_picks: list[ValueIndicator] = []
+    for (family, _side), group in groups.items():
         if not group:
             continue
         sorted_group = sorted(
@@ -2620,7 +2601,7 @@ def _is_too_similar(selection_a: str, selection_b: str) -> bool:
 def _profitability_band_score(odds: float) -> int:
     if 1.50 <= odds <= 2.50:
         return 50
-    if 2.50 < odds <= 3.50: 
+    if 2.50 < odds <= 3.50:
         return 20
     if 1.40 <= odds < 1.50:
         return -8

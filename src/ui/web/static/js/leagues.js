@@ -432,15 +432,25 @@ document.addEventListener("DOMContentLoaded", () => {
   fetchLeagues();
 });
 
+let leaguesRequest = 0;
+
 async function fetchLeagues() {
+  const request = ++leaguesRequest;
   try {
     const useStake = localStorage.getItem("use_stake_system") === "true";
     const res = await fetch(`/api/v1/stats/leagues?use_stake=${useStake}`);
     if (!res.ok) throw new Error("Error al cargar ligas");
-    leaguesData = await res.json();
+    const data = await res.json();
+    // Una respuesta atrasada (p. ej. al alternar Stakes) no pisa a la más reciente.
+    if (request !== leaguesRequest) return;
+    leaguesData = data;
 
-    // Sort leagues by profit desc
-    leaguesData.sort((a, b) => b.total_profit - a.total_profit);
+    // Profitable leagues first (the default selection), then by profit desc
+    leaguesData.sort(
+      (a, b) =>
+        Boolean(b.is_profitable) - Boolean(a.is_profitable) ||
+        b.total_profit - a.total_profit,
+    );
 
     document.getElementById("leagues-loader").style.display = "none";
     document.getElementById("leagues-content").style.display = "grid";
@@ -487,8 +497,7 @@ function renderLeaguesList() {
     return;
   }
 
-  container.innerHTML = listToRender
-    .map((league) => {
+  const renderItem = (league) => {
       const activeClass =
         activeLeague === league.name ? "league-list-item--active" : "";
       const pendingClass = league.has_pending_matches
@@ -505,7 +514,7 @@ function renderLeaguesList() {
             : 0;
       const roiSign = roiVal >= 0 ? "+" : "";
       return `
-      <div class="league-list-item ${activeClass} ${pendingClass}" onclick="selectLeague('${escapeAttr(league.name)}')">
+      <div class="league-list-item ${activeClass} ${pendingClass}" title="${escapeHtml(`${league.name}: ${league.total_picks} picks publicados liquidados`)}" onclick="selectLeague('${escapeAttr(league.name)}')">
         <span class="league-list-item__name" title="${escapeHtml(league.name)}">🏆 ${escapeHtml(league.name)}</span>
         <span class="league-list-item__profit ${profitClass}">
           ${profitSign}${league.total_profit.toFixed(2)}u
@@ -513,8 +522,18 @@ function renderLeaguesList() {
         </span>
       </div>
     `;
-    })
-    .join("");
+  };
+
+  const reliable = listToRender.filter((l) => l.is_profitable);
+  const others = listToRender.filter((l) => !l.is_profitable);
+  const divider = `
+    <div class="league-divider" role="separator">
+      <strong>▲ Hasta aquí las rentables (${reliable.length})</strong>
+      <span>Lista automática, picks publicados con stakes: entra con 100+ liquidados y ROI mayor a 10%; sale si baja de 8%.</span>
+    </div>`;
+
+  container.innerHTML =
+    reliable.map(renderItem).join("") + divider + others.map(renderItem).join("");
 }
 
 function filterLeaguesList() {
@@ -1177,6 +1196,11 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+// The result form lives in /history.
+function openResultsModal(id) {
+  location.href = `/history?result=${encodeURIComponent(id)}`;
 }
 
 // Safe version for use inside HTML attribute onclick (single-quoted context)

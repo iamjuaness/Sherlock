@@ -39,11 +39,11 @@ un único sitio y de forma declarada, no implícita en cada comparación.
 
 from __future__ import annotations
 
-from functools import lru_cache
-
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
-from typing import Any, Iterable, Mapping, Sequence
+from datetime import UTC, date, datetime
+from functools import lru_cache
+from typing import Any
 
 # Claves donde los distintos orígenes guardan la fecha del partido. `date` va
 # al final a propósito: en AnalysisHistory suele ser la fecha de CREACIÓN del
@@ -74,10 +74,10 @@ def parse_utc(value: Any) -> datetime | None:
         return None
 
     if isinstance(value, datetime):
-        return value.astimezone(timezone.utc) if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
 
     if isinstance(value, date):
-        return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+        return datetime(value.year, value.month, value.day, tzinfo=UTC)
 
     if isinstance(value, (int, float)):
         # Epoch en segundos. Se descartan valores absurdos en lugar de
@@ -85,7 +85,7 @@ def parse_utc(value: Any) -> datetime | None:
         try:
             if value <= 0:
                 return None
-            return datetime.fromtimestamp(float(value), tz=timezone.utc)
+            return datetime.fromtimestamp(float(value), tz=UTC)
         except (OverflowError, OSError, ValueError):
             return None
 
@@ -113,7 +113,7 @@ def _parse_utc_text(raw: str) -> datetime | None:
         except (ValueError, IndexError):
             return None
 
-    return parsed.astimezone(timezone.utc) if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(UTC) if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 def record_date(
@@ -195,13 +195,13 @@ class TemporalCutoff:
 
     # ── construcción ────────────────────────────────────────────────
     @classmethod
-    def create(cls, value: Any) -> "TemporalCutoff | None":
+    def create(cls, value: Any) -> TemporalCutoff | None:
         """Construye el cutoff, o None si el kickoff no es utilizable."""
         parsed = parse_utc(value)
         return cls(kickoff=parsed) if parsed else None
 
     @classmethod
-    def require(cls, value: Any, *, context: str = "") -> "TemporalCutoff":
+    def require(cls, value: Any, *, context: str = "") -> TemporalCutoff:
         """
         Igual que `create` pero exige un kickoff válido.
 

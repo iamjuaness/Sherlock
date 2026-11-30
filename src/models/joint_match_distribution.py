@@ -5,9 +5,7 @@ y Guardrails para 1X2 / Doble Oportunidad.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
 
 from src.core.math_engine import calculate_dixon_coles_matrix
 
@@ -25,7 +23,7 @@ class MatchProbabilities:
     p_btts_yes: float
     p_btts_no: float
 
-    over_under_lines: Dict[float, Tuple[float, float, float]]  # line -> (over, under, push)
+    over_under_lines: dict[float, tuple[float, float, float]]  # line -> (over, under, push)
 
     def validate_invariants(self, tol: float = 1e-4) -> bool:
         """Valida matemáticamente todos los invariantes requeridos."""
@@ -46,7 +44,7 @@ class MatchProbabilities:
             return False
 
         # 4. Over / Under / Push suma 1 por línea
-        for line, (over, under, push) in self.over_under_lines.items():
+        for _line, (over, under, push) in self.over_under_lines.items():
             if abs((over + under + push) - 1.0) > tol:
                 return False
 
@@ -58,7 +56,7 @@ def derive_joint_match_probabilities(
     mu_away: float,
     max_goals: int = 10,
     rho: float = -0.05,
-    lines: Tuple[float, ...] = (0.5, 1.5, 2.5, 3.5, 4.5),
+    lines: tuple[float, ...] = (0.5, 1.5, 2.5, 3.5, 4.5),
 ) -> MatchProbabilities:
     """Deriva explícitamente todas las probabilidades de mercado desde la matriz conjunta de marcadores Dixon-Coles."""
     matrix = calculate_dixon_coles_matrix(lambda_home, mu_away, max_goals=max_goals, rho=rho)
@@ -88,7 +86,7 @@ def derive_joint_match_probabilities(
     p_x2 = p_draw + p_away
     p_12 = p_home + p_away
 
-    ou_map: Dict[float, Tuple[float, float, float]] = {}
+    ou_map: dict[float, tuple[float, float, float]] = {}
     for line in lines:
         p_over = 0.0
         p_under = 0.0
@@ -131,7 +129,7 @@ def guardrail_away_win_recommendation(
     segment_reliability: float = 1.0,
     segment_blocked_or_reduced: bool = False,
     has_clv_confirmation: bool = True,
-) -> Tuple[bool, str]:
+) -> tuple[bool, str]:
     """Guardrail para evitar que señales de doble oportunidad X2 se transformen erróneamente en victoria visitante (Away Win 1X2)."""
     if away_odds <= 1.0:
         return False, "Cuota visitante inválida"

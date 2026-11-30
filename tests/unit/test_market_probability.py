@@ -1,4 +1,5 @@
 import pytest
+
 from src.models.market_probability import (
     blend_model_and_market_probability,
     compute_clv,

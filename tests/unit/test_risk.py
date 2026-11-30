@@ -7,6 +7,7 @@ sistema en el modo inofensivo, no publicando dinero real.
 """
 
 import json
+from dataclasses import FrozenInstanceError
 
 import pytest
 
@@ -111,13 +112,13 @@ def test_typo_in_kill_switch_keeps_publication_allowed(monkeypatch):
     assert load_risk_limits().publishing_enabled is True
 
 
-def test_shipped_rules_exist():
-    """Verifica que el archivo pick_rules.json contiene la lista de reglas."""
+def test_shipped_correlation_rules_exist():
+    """Verifica que pick_rules.json conserva las reglas de correlación."""
     from pathlib import Path
 
     path = Path(__file__).resolve().parents[2] / "data" / "pick_rules.json"
     data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["rules"], "el fichero debe seguir conteniendo las reglas"
+    assert data["correlation_rules"], "el fichero debe seguir configurando la correlación"
 
 
 # ═══════════════════ descripción y serialización ═══════════════════════
@@ -133,7 +134,7 @@ def test_to_dict_exposes_the_mode():
 
 
 def test_limits_are_immutable():
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         RiskLimits().paper_trading = False  # type: ignore
 
 

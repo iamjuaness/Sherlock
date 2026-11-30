@@ -2,41 +2,43 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+import io
 import json
+from datetime import datetime
+
+import openpyxl
+import pandas as pd
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
-from fastapi import Depends, Query
+from openpyxl.utils import get_column_letter
+from sqlalchemy import false, true
 from sqlalchemy.orm import Session
+
 from src.core.database import get_db
-from src.core.domain import Sport, AnalysisHistory
+from src.core.domain import AnalysisHistory, Sport
+from src.ui.api.compare import _market_family
+from src.ui.api.profitability import is_published_pick
 from src.ui.api.schemas import (
     GlobalStatsOut,
     PickStat,
 )
-from src.ui.api.compare import _market_family
-import io
-import pandas as pd
-import openpyxl
-from openpyxl.utils import get_column_letter
-
 from src.ui.api.shared import (
     MIN_STAKE,
     _calculate_pick_profit,
     _check_pick_success,
-    _get_cache,
     _is_pick_hit,
     _resolve_stake_from_pick,
-    _set_cache,
     build_equity_curve,
+    data_cached,
     get_market_name,
     is_league_profitable,
 )
-from fastapi import APIRouter
 
 router = APIRouter()
 
 
 @router.get("/api/v1/stats/leagues", tags=["Stats"])
+@data_cached
 def get_leagues_stats(
     use_stake: bool = Query(False),
     db: Session = Depends(get_db),
@@ -47,14 +49,8 @@ def get_leagues_stats(
     """
     import re
     from decimal import Decimal, InvalidOperation
-    from sqlalchemy.orm import load_only
 
-    # Nueva versión para no devolver los agregados antiguos sin línea.
-    cache_key = f"leagues:market-lines-v1:{use_stake}"
-
-    cached = _get_cache(cache_key)
-    if cached:
-        return cached
+    from sqlalchemy import case, func
 
     def normalize_line(value):
         if value is None or isinstance(value, bool):
@@ -232,31 +228,40 @@ def get_leagues_stats(
         "final_offsides_away",
     )
 
-    history = (
-        db.query(AnalysisHistory)
-        .options(
-            load_only(
-                AnalysisHistory.id,
-                AnalysisHistory.competition,
-                AnalysisHistory.payload,
-                AnalysisHistory.match_date,
-                AnalysisHistory.date,
-                AnalysisHistory.picks_calculados,
-                *(getattr(AnalysisHistory, field) for field in result_fields),
-            )
+    # Plain rows and SQLite-side JSON extraction: no ORM objects, no 49k payload parses.
+    valid_json = func.json_valid(AnalysisHistory.payload) == 1
+
+    def payload_key(name):
+        return case((valid_json, func.json_extract(AnalysisHistory.payload, f"$.{name}"))).label(
+            f"payload_{name}"
         )
-        .all()
-    )
+
+    history = db.query(
+        AnalysisHistory.competition,
+        # Raw payload only for what SQLite rejects (e.g. NaN) and Python may still parse.
+        case((~valid_json, AnalysisHistory.payload)).label("raw_payload"),
+        payload_key("competition"),
+        payload_key("season_year"),
+        payload_key("season"),
+        AnalysisHistory.match_date,
+        AnalysisHistory.date,
+        AnalysisHistory.picks_calculados,
+        *(getattr(AnalysisHistory, field) for field in result_fields),
+    ).all()
 
     leagues_data = {}
 
     for h in history:
         comp_name = h.competition
-        p_data = None
+        p_data = {
+            "competition": h.payload_competition,
+            "season_year": h.payload_season_year,
+            "season": h.payload_season,
+        }
 
-        if getattr(h, "payload", None):
+        if h.raw_payload:
             try:
-                p_data = json.loads(h.payload) if isinstance(h.payload, str) else h.payload
+                p_data = json.loads(h.raw_payload)
             except Exception:
                 pass
 
@@ -323,17 +328,7 @@ def get_leagues_stats(
             has_result = h.final_score_home is not None
 
             for pick in picks:
-                if pick.get("is_blacklisted") or pick.get("is_rule_blocked"):
-                    continue
-
-                is_pub = pick.get("is_publishable", False)
-                is_und = pick.get("is_underdog", False)
-
-                if not is_pub and not is_und:
-                    if pick.get("is_value", False):
-                        is_pub = True
-
-                if not (is_pub or is_und):
+                if not is_published_pick(pick):
                     continue
 
                 if not has_result:
@@ -513,11 +508,141 @@ def get_leagues_stats(
 
         results.append(league)
 
-    _set_cache(cache_key, results)
     return results
 
 
+def _published_category(pick: dict) -> str | None:
+    """"professional" / "underdog" for a published pick, None otherwise (blacklisted included)."""
+    if pick.get("is_blacklisted"):
+        return None
+    # Old picks may only carry is_value: they count as professional.
+    if pick.get("is_publishable", False):
+        return "professional"
+    if pick.get("is_underdog", False):
+        return "underdog"
+    return "professional" if pick.get("is_value", False) else None
+
+
+@router.get("/api/v1/stats/day", tags=["Stats"])
+@data_cached
+def get_day_detail(
+    day: str = Query(..., pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    category: str = Query("global", pattern="^(global|professional|underdog)$"),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    use_stake: bool = Query(False),
+    db: Session = Depends(get_db),
+):
+    """Published picks of one day of the cumulative units chart, grouped by league and match.
+
+    Same inclusion and profit rules as /api/v1/stats/global, so the totals match the bar.
+    """
+    from sqlalchemy import func
+
+    h = AnalysisHistory
+    result_columns = [c for c in h.__table__.columns if c.name.startswith("final_")]
+    query = db.query(
+        h.id,
+        h.match_title,
+        h.competition,
+        h.match_date,
+        h.date,
+        h.payload,
+        h.picks_calculados,
+        *result_columns,
+    ).filter(
+        h.picks_calculados.isnot(None),
+        h.count_in_profitability.isnot(False),
+        func.date(func.coalesce(h.match_date, h.date)) == day,
+    )
+    for raw, is_start in ((date_from, True), (date_to, False)):
+        if raw:
+            try:
+                limit = datetime.fromisoformat(raw)
+            except ValueError:
+                continue
+            query = query.filter(h.date >= limit if is_start else h.date <= limit)
+
+    def empty_totals() -> dict:
+        return {"picks": 0, "won": 0, "lost": 0, "void": 0, "pending": 0, "profit": 0.0}
+
+    totals = empty_totals()
+    leagues: dict[str, dict] = {}
+    for row in query.order_by(func.coalesce(h.match_date, h.date), h.id):
+        try:
+            picks = json.loads(row.picks_calculados)
+        except ValueError:
+            continue
+        if not isinstance(picks, list):
+            continue
+
+        results = {c.name: getattr(row, c.name) for c in result_columns}
+        match_picks = []
+        for pick in picks:
+            cat = _published_category(pick)
+            if cat is None or category not in ("global", cat):
+                continue
+            success = None
+            if row.final_score_home is not None:
+                success = _check_pick_success(pick, results)
+            odds = float(pick.get("odds") or 0.0)
+            stake = _resolve_stake_from_pick(pick) if use_stake else MIN_STAKE
+            if success is None:
+                outcome, profit = "pending", 0.0
+            else:
+                profit = _calculate_pick_profit(success, odds) * stake
+                if success == "void":
+                    outcome = "void"
+                else:
+                    outcome = "won" if _is_pick_hit(success) else "lost"
+            match_picks.append(
+                {
+                    "selection": pick.get("selection", ""),
+                    "category": cat,
+                    "odds": odds,
+                    "stake": stake,
+                    "result": outcome,
+                    "profit": round(profit, 2),
+                }
+            )
+        if not match_picks:
+            continue
+
+        name = row.competition
+        if not name:
+            try:
+                name = json.loads(row.payload).get("competition")
+            except (ValueError, TypeError, AttributeError):
+                name = None
+        name = name or "Desconocida"
+        league = leagues.setdefault(name, {"name": name, **empty_totals(), "matches": []})
+        for p in match_picks:
+            for bucket in (totals, league):
+                bucket["picks"] += 1
+                bucket[p["result"]] += 1
+                bucket["profit"] += p["profit"]
+        score = None
+        if row.final_score_home is not None:
+            score = f"{row.final_score_home}-{row.final_score_away}"
+        kickoff = row.match_date or row.date
+        league["matches"].append(
+            {
+                "id": row.id,
+                "title": row.match_title,
+                "time": kickoff.strftime("%H:%M"),
+                "score": score,
+                "picks": match_picks,
+            }
+        )
+
+    for bucket in (totals, *leagues.values()):
+        bucket["profit"] = round(bucket["profit"], 2)
+    ordered = sorted(leagues.values(), key=lambda item: item["profit"], reverse=True)
+    return {"date": day, "totals": totals, "leagues": ordered}
+
+
 @router.get("/api/v1/stats/global", response_model=GlobalStatsOut, tags=["Stats"])
+@data_cached
 def get_global_stats(
     date_from: str | None = Query(None),
     date_to: str | None = Query(None),
@@ -525,16 +650,11 @@ def get_global_stats(
     db: Session = Depends(get_db),
 ):
     """Calculate global performance metrics across all sports with advanced analytics."""
-    cache_key = f"global:{date_from}:{date_to}:{use_stake}"
-    cached = _get_cache(cache_key)
-    if cached:
-        return cached
-
     from sqlalchemy.orm import load_only
 
     query = (
         db.query(AnalysisHistory)
-        .filter(AnalysisHistory.picks_calculados != None)
+        .filter(AnalysisHistory.picks_calculados.is_not(None))
         .options(
             load_only(
                 AnalysisHistory.id,
@@ -715,7 +835,7 @@ def get_global_stats(
                                 pred_a = int(predicted_parts[1].strip())
                                 if pred_h == h.final_score_home and pred_a == h.final_score_away:
                                     total_exact_scores_hits += 1
-                    except:
+                    except Exception:
                         pass
 
                 sport = h.sport.value if hasattr(h.sport, "value") else str(h.sport)
@@ -728,7 +848,7 @@ def get_global_stats(
                     try:
                         p_data = json.loads(h.payload) if isinstance(h.payload, str) else h.payload
                         league = p_data.get("competition") or "Desconocida"
-                    except:
+                    except Exception:
                         pass
                 if not league:
                     league = "Desconocida"
@@ -744,21 +864,9 @@ def get_global_stats(
                 for pick in picks:
                     if pick.get("is_blacklisted"):
                         continue
-                    is_pub = pick.get("is_publishable", False)
-                    is_und = pick.get("is_underdog", False)
-
-                    # Fallback for old picks that might only have is_value
-                    if not is_pub and not is_und:
-                        if pick.get("is_value", False):
-                            is_pub = True
-
-                    if not (is_pub or is_und):
+                    cat = _published_category(pick)
+                    if cat is None:
                         continue
-
-                    if is_pub:
-                        cat = "professional"
-                    elif is_und:
-                        cat = "underdog"
 
                     odds = float(pick.get("odds", 0.0))
 
@@ -1097,7 +1205,6 @@ def get_global_stats(
         "confidence_buckets": bucket_to_list(conf_b_stats),
         "category_stats": category_stats_out,
     }
-    _set_cache(cache_key, res)
     return res
 
 
@@ -1118,7 +1225,7 @@ def export_excel_report(
     del modelo, partidos, picks, rentabilidad y análisis de significancia
     ajustado por clustering (a nivel de partido)."""
 
-    query = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados != None)
+    query = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados.is_not(None))
     if date_from:
         try:
             query = query.filter(AnalysisHistory.date >= datetime.fromisoformat(date_from))
@@ -1130,7 +1237,7 @@ def export_excel_report(
         except Exception:
             pass
 
-    history = query.filter(AnalysisHistory.count_in_profitability == True).all()
+    history = query.filter(AnalysisHistory.count_in_profitability == true()).all()
 
     matches_data = []
     picks_data = []
@@ -1179,13 +1286,6 @@ def export_excel_report(
                 league = p_data.get("competition") or "Desconocida"
             except Exception:
                 pass
-
-        teams = []
-        if h.match_title:
-            if " vs " in h.match_title:
-                teams = [t.strip() for t in h.match_title.split(" vs ")]
-            elif " - " in h.match_title:
-                teams = [t.strip() for t in h.match_title.split(" - ")]
 
         exact_score_pred = "N/A"
         exact_score_hit = "N/A"
@@ -1662,7 +1762,7 @@ def get_all_picks(
         try:
             sport_enum = Sport(sport)
             query = query.filter(AnalysisHistory.sport == sport_enum)
-        except:
+        except Exception:
             pass
 
     if date_from:
@@ -1677,7 +1777,7 @@ def get_all_picks(
             pass
 
     # filter out matches that shouldn't count in profitability
-    query = query.filter(AnalysisHistory.count_in_profitability != False)
+    query = query.filter(AnalysisHistory.count_in_profitability != false())
 
     history = query.order_by(AnalysisHistory.date.desc()).limit(limit).all()
     all_picks = []

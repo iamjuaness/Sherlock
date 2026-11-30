@@ -7,9 +7,9 @@ de partidos sin consumir tokens en APIs externas de pago (OpenRouter / OpenAI).
 
 from __future__ import annotations
 
-import os
 import logging
-from typing import Optional, Dict, Any, List
+import os
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ except ImportError:
 class NotebookLMService:
     """Cliente y helper para orquestar consultas a NotebookLM."""
 
-    def __init__(self, notebook_id: Optional[str] = None):
+    def __init__(self, notebook_id: str | None = None):
         self.notebook_id = notebook_id or os.environ.get("NOTEBOOKLM_NOTEBOOK_ID")
         self.enabled = os.environ.get("ENABLE_NOTEBOOKLM", "false").lower() in ("true", "1", "yes")
 
@@ -41,7 +41,7 @@ class NotebookLMService:
         has_master = os.path.exists(os.path.join(default_dir, "master_token.json"))
         return has_storage or has_master
 
-    async def ask_question(self, question: str, notebook_id: Optional[str] = None) -> Optional[str]:
+    async def ask_question(self, question: str, notebook_id: str | None = None) -> str | None:
         """Envía una pregunta a un notebook específico o al configurado por defecto."""
         target_nb = notebook_id or self.notebook_id
         if not target_nb:
@@ -64,7 +64,7 @@ class NotebookLMService:
             logger.error("Error consultando NotebookLM: %s", e)
             return None
 
-    async def list_notebooks(self) -> List[Dict[str, Any]]:
+    async def list_notebooks(self) -> list[dict[str, Any]]:
         """Lista los notebooks disponibles en la cuenta."""
         if not self.is_available():
             return []
@@ -76,7 +76,7 @@ class NotebookLMService:
             logger.error("Error listando notebooks: %s", e)
             return []
 
-    async def add_source_text(self, title: str, content: str, notebook_id: Optional[str] = None) -> bool:
+    async def add_source_text(self, title: str, content: str, notebook_id: str | None = None) -> bool:
         """Sube un documento de texto o análisis al notebook para enriquecer la base de conocimiento."""
         target_nb = notebook_id or self.notebook_id
         if not target_nb or not self.is_available():

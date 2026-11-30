@@ -2,43 +2,42 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
-from typing import Optional
 import json
+import os
 import traceback
-from fastapi import Depends, HTTPException, Query
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import and_, or_, text, true
 from sqlalchemy.orm import Session
-from sqlalchemy import or_, and_, text
+
 from src.core.database import get_db
-from src.core.domain import Sport, AnalysisHistory
+from src.core.domain import AnalysisHistory, Sport
+from src.ui.api.compare_models import FootballCompareRequest
+from src.ui.api.compare_service import compare_football
+from src.ui.api.profitability import sync_profitable_leagues
 from src.ui.api.schemas import (
-    AnalysisSave,
     AnalysisHistoryOut,
     AnalysisResultsUpdate,
+    AnalysisSave,
 )
-from src.ui.api.compare_service import compare_football
-from src.ui.api.compare_models import FootballCompareRequest
-import os
-
 from src.ui.api.shared import (
-    MIN_STAKE,
     _API_DIR,
-    _SkipPriorParams,
+    MIN_STAKE,
     _annotate_best_bookmaker,
     _apply_line_shopping,
     _check_payload_has_odds,
     _check_pick_success,
     _extract_bookmaker,
     _extract_competition,
-    _get_cache,
     _invalidate_stats_cache,
     _is_pick_hit,
     _populate_history_extra_fields,
-    _set_cache,
+    _SkipPriorParams,
     _sum_stake_from_picks,
+    data_cached,
     is_league_profitable,
 )
-from fastapi import APIRouter
 
 router = APIRouter()
 
@@ -51,8 +50,8 @@ def save_analysis(
     """Save or update an analysis in history."""
     try:
         sport_enum = Sport(req.sport)
-    except ValueError:
-        raise HTTPException(status_code=400, detail=f"Invalid sport: {req.sport}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid sport: {req.sport}") from exc
 
     if req.match_date is None:
         raise HTTPException(status_code=400, detail="Fecha del partido no detectada o inválida")
@@ -64,7 +63,7 @@ def save_analysis(
         existing = db.query(AnalysisHistory).filter(AnalysisHistory.id == req.id).first()
 
     if not existing:
-        from datetime import timedelta, datetime
+        from datetime import datetime, timedelta
 
         query = db.query(AnalysisHistory).filter(
             AnalysisHistory.sport == sport_enum,
@@ -81,7 +80,7 @@ def save_analysis(
                         AnalysisHistory.match_date <= date_end,
                     ),
                     and_(
-                        AnalysisHistory.match_date == None,
+                        AnalysisHistory.match_date.is_(None),
                         AnalysisHistory.date >= date_start,
                         AnalysisHistory.date <= date_end,
                     ),
@@ -95,7 +94,8 @@ def save_analysis(
         existing = query.order_by(AnalysisHistory.date.desc()).first()
 
     # ── Calcular parámetros previos, ventanas de forma reciente (5, 10, 15) y hit rates empíricos ──
-    from datetime import datetime, timezone
+    from datetime import datetime
+
     from src.core.math_engine import LeagueMathEngine, get_league_profile
     from src.domain.temporal import TemporalCutoff
 
@@ -258,7 +258,7 @@ def save_analysis(
             existing.user_context = req.user_context
         if req.llm_response is not None:
             existing.llm_response = req.llm_response
-            existing.llm_timestamp = req.llm_timestamp or datetime.now(timezone.utc)
+            existing.llm_timestamp = req.llm_timestamp or datetime.now(UTC)
         if req.needs_reanalysis is not None:
             # pyrefly: ignore [bad-assignment]
             existing.needs_reanalysis = req.needs_reanalysis
@@ -305,6 +305,8 @@ def save_analysis(
 
         db.commit()
         _invalidate_stats_cache()
+        if existing.final_score_home is not None:
+            sync_profitable_leagues(db, [existing.competition])
         db.refresh(existing)
         out = AnalysisHistoryOut.model_validate(existing)
         return _populate_history_extra_fields(existing, out)
@@ -330,7 +332,7 @@ def save_analysis(
         user_context=req.user_context,
         llm_response=req.llm_response,
         llm_timestamp=req.llm_timestamp
-        or (datetime.now(timezone.utc) if req.llm_response else None),
+        or (datetime.now(UTC) if req.llm_response else None),
         needs_reanalysis=req.needs_reanalysis or False,
         compare_response_snapshot=json.dumps(req.compare_response_snapshot)
         if req.compare_response_snapshot
@@ -354,6 +356,8 @@ def save_analysis(
     db.add(history)
     db.commit()
     _invalidate_stats_cache()
+    if history.final_score_home is not None:
+        sync_profitable_leagues(db, [history.competition])
     db.refresh(history)
     out = AnalysisHistoryOut.model_validate(history)
     return _populate_history_extra_fields(history, out)
@@ -370,8 +374,8 @@ def quick_save_match(payload: dict, db: Session = Depends(get_db)) -> AnalysisHi
     sport = payload.get("sport", "football")
     try:
         sport_enum = Sport(sport)
-    except ValueError:
-        raise HTTPException(status_code=400, detail=f"Invalid sport: {sport}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid sport: {sport}") from exc
 
     home_name = payload.get("home", {}).get("name") or "Local"
     away_name = payload.get("away", {}).get("name") or "Visitante"
@@ -391,7 +395,7 @@ def quick_save_match(payload: dict, db: Session = Depends(get_db)) -> AnalysisHi
         **{k: payload[k] for k in ("season_id", "season_year", "season") if payload.get(k) is not None},
     }
 
-    from datetime import timedelta, datetime
+    from datetime import datetime, timedelta
 
     # Intentar extraer match_date del payload para buscar coincidencias
     match_date_str = payload.get("match_date")
@@ -417,7 +421,7 @@ def quick_save_match(payload: dict, db: Session = Depends(get_db)) -> AnalysisHi
                         AnalysisHistory.match_date <= date_end,
                     ),
                     and_(
-                        AnalysisHistory.match_date == None,
+                        AnalysisHistory.match_date.is_(None),
                         AnalysisHistory.date >= date_start,
                         AnalysisHistory.date <= date_end,
                     ),
@@ -505,6 +509,7 @@ def rename_competition_matches(old_name: str, new_name: str, db: Session = Depen
     Cambia el nombre de una competición en el payload y en la columna desnormalizada 'competition' de todos los partidos asociados.
     """
     from sqlalchemy import func as _func
+
     from src.core.entity_resolver import purge_orphans
 
     # Solo las filas de esa liga (antes se cargaban las 47k con todo su payload).
@@ -688,7 +693,7 @@ def deduplicate_competition_matches(competition_name: str, db: Session = Depends
     deleted_count = 0
 
     # Evaluar duplicados
-    for key, matches in matches_by_key.items():
+    for _key, matches in matches_by_key.items():
         if len(matches) > 1:
             # Hay duplicados. Determinar cuáles tienen cuotas.
             matches_with_odds = []
@@ -714,7 +719,7 @@ def deduplicate_competition_matches(competition_name: str, db: Session = Depends
                 has_sources_odds = False
                 if sources_data:
                     if isinstance(sources_data, dict):
-                        for src_k, src_v in sources_data.items():
+                        for _src_k, src_v in sources_data.items():
                             if isinstance(src_v, dict) and src_v.get("odds"):
                                 src_odds = src_v.get("odds")
                                 if isinstance(src_odds, dict) and (
@@ -785,7 +790,7 @@ def sync_teams(payload: dict, db: Session = Depends(get_db)):
 
 
 @router.get("/api/v1/teams/aliases", tags=["Analysis History"])
-def team_aliases(ext_id: Optional[str] = None, name: Optional[str] = None, db: Session = Depends(get_db)):
+def team_aliases(ext_id: str | None = None, name: str | None = None, db: Session = Depends(get_db)):
     """Nombres conocidos de un equipo (para buscar en Betano/BetPlay). found=false si no existe."""
     from src.core.entity_resolver import get_team_names
 
@@ -794,6 +799,7 @@ def team_aliases(ext_id: Optional[str] = None, name: Optional[str] = None, db: S
 
 
 @router.get("/api/v1/analysis/teams/count", tags=["Analysis History"])
+@data_cached
 def list_teams_count(
     competition: str = Query(
         None, description="Filtra el conteo de equipos por una liga específica"
@@ -804,11 +810,6 @@ def list_teams_count(
     Devuelve la lista de todos los equipos en la base de datos (o filtrados por liga)
     y en cuántos partidos han participado.
     """
-    cache_key = f"teams_count:{competition or 'all'}"
-    cached = _get_cache(cache_key)
-    if cached:
-        return cached
-
     from sqlalchemy.orm import load_only
 
     query = db.query(AnalysisHistory).options(
@@ -848,14 +849,12 @@ def list_teams_count(
     if competition:
         response_msg += f" en la competición '{competition}'"
 
-    res = {
+    return {
         "status": "ok",
         "message": response_msg,
         "total_unique_teams": len(sorted_teams),
         "teams": sorted_teams,
     }
-    _set_cache(cache_key, res)
-    return res
 
 
 @router.delete(
@@ -1025,7 +1024,44 @@ def delete_incomplete_competition_matches(
     }
 
 
+_LITE_COLUMNS = [
+    getattr(AnalysisHistory, name)
+    for name in (
+        "id sport date match_date match_title competition payload picks_calculados "
+        "accuracy_percentage count_in_profitability has_real_stats"
+    ).split()
+] + [c for c in AnalysisHistory.__table__.columns if c.name.startswith("final_")]
+
+# Pick fields read by renderHistoryList() in comparator.js
+_LITE_PICK_KEYS = (
+    "odds",
+    "success",
+    "is_value",
+    "is_publishable",
+    "is_underdog",
+    "is_high_confidence",
+)
+
+
+def _history_list_item(h, use_stake: bool) -> AnalysisHistoryOut:
+    data = dict(h._mapping)
+    data["sport"] = h.sport.value
+    out = _populate_history_extra_fields(
+        h, AnalysisHistoryOut.model_validate(data), use_stake=use_stake
+    )
+    if isinstance(out.payload, dict):
+        out.payload = {"competition": out.payload.get("competition")}
+    if isinstance(out.picks_calculados, list):
+        out.picks_calculados = [
+            {k: p[k] for k in _LITE_PICK_KEYS if k in p}
+            for p in out.picks_calculados
+            if isinstance(p, dict)
+        ]
+    return out
+
+
 @router.get("/api/v1/analysis", response_model=list[AnalysisHistoryOut], tags=["Analysis History"])
+@data_cached(when=lambda params: params["lite"])  # full responses are too big to keep in memory
 def list_analysis(
     sport: str | None = Query(None),
     date_from: str | None = Query(None),
@@ -1037,16 +1073,17 @@ def list_analysis(
     limit: int = Query(5000, ge=1, le=10000),
     offset: int = Query(0, ge=0),
     use_stake: bool = Query(False),
+    lite: bool = Query(False),  # only what the history table shows (much smaller response)
     db: Session = Depends(get_db),
 ) -> list[AnalysisHistoryOut]:
     """List saved analyses with optional filters and pagination."""
-    query = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados != None)
+    query = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados.is_not(None))
     if sport:
         try:
             sport_enum = Sport(sport)
             query = query.filter(AnalysisHistory.sport == sport_enum)
-        except ValueError:
-            raise HTTPException(status_code=400, detail=f"Invalid sport: {sport}")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid sport: {sport}") from exc
 
     # Created date filters
     if date_from:
@@ -1063,13 +1100,13 @@ def list_analysis(
     # Competition filter via indexed column (with fallback for legacy records)
     if competition:
         comp_str = competition.strip()
-        from sqlalchemy import or_, and_
+        from sqlalchemy import and_, or_
 
         query = query.filter(
             or_(
                 AnalysisHistory.competition == comp_str,
                 and_(
-                    or_(AnalysisHistory.competition == None, AnalysisHistory.competition == ""),
+                    or_(AnalysisHistory.competition.is_(None), AnalysisHistory.competition == ""),
                     AnalysisHistory.payload.like(f'%"{comp_str}"%'),
                 ),
             )
@@ -1078,27 +1115,22 @@ def list_analysis(
     if has_odds is not None:
         query = query.filter(AnalysisHistory.has_odds == has_odds)
 
-    from sqlalchemy.orm import load_only
-
-    query = query.options(
-        load_only(
-            AnalysisHistory.id,
-            AnalysisHistory.sport,
-            AnalysisHistory.date,
+    # The extra keys fix the order of equal dates, whatever index SQLite picks.
+    query = (
+        query.order_by(
+            AnalysisHistory.date.desc(),
+            AnalysisHistory.competition_id,
             AnalysisHistory.match_date,
-            AnalysisHistory.match_title,
-            AnalysisHistory.competition,
-            AnalysisHistory.payload,
-            AnalysisHistory.picks_calculados,
-            AnalysisHistory.count_in_profitability,
-            AnalysisHistory.has_real_stats,
-            AnalysisHistory.final_score_home,
-            AnalysisHistory.final_score_away,
         )
+        .offset(offset)
+        .limit(limit)
     )
 
-    query = query.order_by(AnalysisHistory.date.desc())
-    history_list = query.offset(offset).limit(limit).all()
+    if lite:
+        return [_history_list_item(h, use_stake) for h in query.with_entities(*_LITE_COLUMNS)]
+
+    # Every column is serialized: deferring any of them costs one SELECT per column per row.
+    history_list = query.all()
 
     results = []
     for h in history_list:
@@ -1181,6 +1213,7 @@ def update_analysis_results(
 
     db.commit()
     _invalidate_stats_cache()
+    sync_profitable_leagues(db, [history.competition])
     db.refresh(history)
     out = AnalysisHistoryOut.model_validate(history)
     return _populate_history_extra_fields(history, out)
@@ -1189,7 +1222,7 @@ def update_analysis_results(
 @router.get("/api/v1/history/matches", tags=["Analysis History"])
 def get_history_matches(
     competition: str = Query(..., description="Nombre de la competición"),
-    season: Optional[str] = Query(None, description="Temporada, ej. '2026' o '2025/2026'"),
+    season: str | None = Query(None, description="Temporada, ej. '2026' o '2025/2026'"),
     db: Session = Depends(get_db),
 ):
     """
@@ -1317,7 +1350,7 @@ def get_history_matches(
         except Exception:
             start_ts = None
         if start_ts is None and row[1] is not None and not isinstance(row[1], str):
-            start_ts = int(row[1].replace(tzinfo=timezone.utc).timestamp())
+            start_ts = int(row[1].replace(tzinfo=UTC).timestamp())
 
         matches.append(
             {
@@ -1486,7 +1519,7 @@ def get_recalculate_count(threshold_date: str | None = Query(None), db: Session 
             except Exception:
                 pass
 
-    query = db.query(AnalysisHistory).filter(AnalysisHistory.has_odds == True)
+    query = db.query(AnalysisHistory).filter(AnalysisHistory.has_odds == true())
     if threshold_dt:
         query = query.filter(
             or_(
@@ -1576,19 +1609,6 @@ async def recalculate_all_accuracy(
             except Exception:
                 pass
 
-    from src.core.pick_rules_engine import evaluate_pick_rules, StatSource
-
-    rules_path = os.path.join(_API_DIR, "..", "..", "..", "data", "pick_rules.json")
-    enabled_rules = []
-    if os.path.exists(rules_path):
-        try:
-            with open(rules_path, "r", encoding="utf-8") as rf:
-                all_rules = json.load(rf)
-                if isinstance(all_rules, list):
-                    enabled_rules = [r for r in all_rules if r.get("enabled", False)]
-        except Exception:
-            pass
-
     from sqlalchemy.orm import defer as _defer
 
     # Columnas pesadas que este endpoint solo escribe (nunca lee): no hidratarlas.
@@ -1603,7 +1623,7 @@ async def recalculate_all_accuracy(
             _defer(AnalysisHistory.recent_form_stats),
             _defer(AnalysisHistory.historical_pick_rates),
         )
-        .filter(AnalysisHistory.picks_calculados != None)
+        .filter(AnalysisHistory.picks_calculados.is_not(None))
     )
     if threshold_dt:
         query = query.filter(
@@ -1658,6 +1678,7 @@ async def recalculate_all_accuracy(
 
     if parallel:
         from concurrent.futures import ProcessPoolExecutor, as_completed
+
         from src.core.parallel_recalc import _recalc_chunk, init_worker, split_into_chunks, warmup
 
         n_workers = int(os.environ.get("SHERLOCK_RECALC_WORKERS") or max((os.cpu_count() or 2) - 1, 1))
@@ -1699,7 +1720,7 @@ async def recalculate_all_accuracy(
         t_start = time.perf_counter()
         results_by_id = {}
 
-        # El histórico y las reglas viajan UNA vez por worker (initializer), no en cada chunk.
+        # El histórico viaja UNA vez por worker (initializer), no en cada chunk.
         import pickle
         import tempfile
 
@@ -1710,7 +1731,7 @@ async def recalculate_all_accuracy(
         with ProcessPoolExecutor(
             max_workers=n_workers,
             initializer=init_worker,
-            initargs=(records_path, enabled_rules),
+            initargs=(records_path,),
         ) as executor:
             # Arranca los procesos ya (imports + índice + calibrador) mientras el principal calcula
             # las estadísticas por liga, que antes se hacían en serie antes de lanzar nada.
@@ -1769,6 +1790,7 @@ async def recalculate_all_accuracy(
             count += 1
 
         db.commit()
+        sync_profitable_leagues(db)
         t_total = time.perf_counter() - t_start
         print(
             f"Recalculate-all paralelo completado en {t_total:.2f}s ({count} procesados, {updated_accuracy_count} aciertos actualizados)",
@@ -1888,19 +1910,6 @@ async def recalculate_all_accuracy(
                     for v in new_response.values
                 ]
 
-                if enabled_rules:
-                    home_stats = local_payload.get("home", {})
-                    away_stats = local_payload.get("away", {})
-                    odds_stats = local_payload.get("odds", {})
-                    stat_src = StatSource.from_payload(home_stats, away_stats, odds_stats)
-                    for pick in picks:
-                        sel = pick.get("selection", "")
-                        should_block, _ = evaluate_pick_rules(sel, stat_src, enabled_rules)
-                        if should_block:
-                            pick["is_rule_blocked"] = True
-                            pick["is_publishable"] = False
-                            pick["is_value"] = False
-                            pick["quality_score"] = -1
                 _timings["eligibility"] += time.perf_counter() - t0
 
                 t0 = time.perf_counter()
@@ -1951,6 +1960,7 @@ async def recalculate_all_accuracy(
             print(f"Error re-analizando registro {history.id}: {e}", flush=True)
 
     db.commit()
+    sync_profitable_leagues(db)
     _slowest.sort(reverse=True)
     print("TIMINGS TOTALES:", _timings, flush=True)
     print("TOP 10 MÁS LENTOS:", _slowest[:10], flush=True)
@@ -1972,21 +1982,22 @@ def apply_blacklist(db: Session = Depends(get_db)):
     en base a los parámetros actuales de data/league_penalties.json,
     sin recalcular probabilidades de los partidos.
     """
-    from src.ui.api.compare import (
-        is_market_blacklisted_for_league,
-        get_market_stake_modifier_for_league,
-        is_publishable_pick,
-        is_value_pick,
-        is_underdog_pick,
-        score_pick_quality,
-        _calculate_display_score,
-        _frontend_style_strategic_score,
-    )
-    from src.ui.api.auto_blacklist import unblacklisted_indicator
-    from src.domain.eligibility import is_hard_blocked, record_hard_block
     import json
 
-    history_list = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados != None).all()
+    from src.domain.eligibility import is_hard_blocked, record_hard_block
+    from src.ui.api.auto_blacklist import unblacklisted_indicator
+    from src.ui.api.compare import (
+        _calculate_display_score,
+        _frontend_style_strategic_score,
+        get_market_stake_modifier_for_league,
+        is_market_blacklisted_for_league,
+        is_publishable_pick,
+        is_underdog_pick,
+        is_value_pick,
+        score_pick_quality,
+    )
+
+    history_list = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados.is_not(None)).all()
     updated_count = 0
 
     for history in history_list:
@@ -2125,6 +2136,7 @@ def apply_blacklist(db: Session = Depends(get_db)):
     if updated_count > 0:
         db.commit()
         _invalidate_stats_cache()
+    sync_profitable_leagues(db)
 
     return {
         "status": "ok",

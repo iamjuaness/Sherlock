@@ -12,22 +12,22 @@ sistema devuelve MENOS de lo pedido cuando no puede demostrar que un dato es
 anterior. Sin kickoff no hay muestra, no hay muestra completa.
 """
 
-from datetime import date, datetime, timedelta, timezone
+from dataclasses import FrozenInstanceError
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
 from src.core.math_engine import LeagueMathEngine
 from src.domain.temporal import (
-    CutoffRequired,
     DEFAULT_DATE_KEYS,
-    FilterReport,
+    CutoffRequired,
     TemporalCutoff,
     filter_before_cutoff,
     parse_utc,
     record_date,
 )
 
-KICKOFF = datetime(2026, 3, 15, 18, 0, tzinfo=timezone.utc)
+KICKOFF = datetime(2026, 3, 15, 18, 0, tzinfo=UTC)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -43,7 +43,7 @@ class TestParseUtc:
     def test_naive_datetime_is_assumed_utc(self):
         got = parse_utc(datetime(2026, 3, 15, 18, 0))
         assert got == KICKOFF
-        assert got.tzinfo is timezone.utc
+        assert got.tzinfo is UTC
 
     def test_every_result_is_aware(self):
         """
@@ -52,7 +52,7 @@ class TestParseUtc:
         """
         for value in [
             datetime(2026, 3, 15, 18, 0),
-            datetime(2026, 3, 15, 18, 0, tzinfo=timezone.utc),
+            datetime(2026, 3, 15, 18, 0, tzinfo=UTC),
             date(2026, 3, 15),
             "2026-03-15",
             "2026-03-15T18:00:00Z",
@@ -74,10 +74,10 @@ class TestParseUtc:
         assert parse_utc("2026-03-15 18:00:00") == KICKOFF
 
     def test_date_only_lands_at_midnight(self):
-        assert parse_utc("2026-03-15") == datetime(2026, 3, 15, tzinfo=timezone.utc)
+        assert parse_utc("2026-03-15") == datetime(2026, 3, 15, tzinfo=UTC)
 
     def test_date_object(self):
-        assert parse_utc(date(2026, 3, 15)) == datetime(2026, 3, 15, tzinfo=timezone.utc)
+        assert parse_utc(date(2026, 3, 15)) == datetime(2026, 3, 15, tzinfo=UTC)
 
     def test_epoch_seconds(self):
         assert parse_utc(KICKOFF.timestamp()) == KICKOFF
@@ -108,14 +108,14 @@ class TestRecordDate:
         el partido futuro entra.
         """
         rec = {"date": "2026-03-01T00:00:00Z", "match_date": "2026-03-20T00:00:00Z"}
-        assert record_date(rec) == datetime(2026, 3, 20, tzinfo=timezone.utc)
+        assert record_date(rec) == datetime(2026, 3, 20, tzinfo=UTC)
 
     def test_date_is_the_last_resort(self):
         assert DEFAULT_DATE_KEYS[-1] == "date"
 
     def test_falls_through_unusable_keys(self):
         rec = {"match_date": None, "kickoff": "", "kickoff_utc": "2026-03-10T12:00:00Z"}
-        assert record_date(rec) == datetime(2026, 3, 10, 12, 0, tzinfo=timezone.utc)
+        assert record_date(rec) == datetime(2026, 3, 10, 12, 0, tzinfo=UTC)
 
     def test_no_usable_key_yields_none(self):
         assert record_date({"match_date": None, "date": "basura"}) is None
@@ -186,7 +186,7 @@ class TestTemporalCutoff:
 
     def test_is_immutable(self):
         c = TemporalCutoff.create(KICKOFF)
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             c.kickoff = KICKOFF + timedelta(days=1)
 
 
@@ -342,7 +342,7 @@ class TestEngineHitRates:
         TypeError sin capturar en mitad del análisis.
         """
         history = [
-            _match(1, datetime(2026, 2, 1, 18, 0, tzinfo=timezone.utc), "Alfa", "Beta", 0, 1),
+            _match(1, datetime(2026, 2, 1, 18, 0, tzinfo=UTC), "Alfa", "Beta", 0, 1),
             _match(2, datetime(2026, 2, 10, 18, 0), "Alfa", "Gamma", 1, 0),
         ]
         got = LeagueMathEngine.compute_pick_hit_rate(
@@ -391,7 +391,7 @@ class TestEngineHitRates:
             got = LeagueMathEngine.compute_pick_hit_rate(
                 history, "Alfa", "goals", line=2.5,
                 current_match_date=datetime(2026, 4, day if day <= 30 else 30,
-                                            tzinfo=timezone.utc),
+                                            tzinfo=UTC),
             )
             if previous is not None:
                 assert got["sample_size"] >= previous

@@ -1,5 +1,45 @@
 [
   {
+    "league": "2. Bundesliga",
+    "market_family": "btts",
+    "market_side": "no",
+    "line": null,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -5.0,
+    "advantage_pp": 1.7
+  },
+  {
+    "league": "2. Bundesliga",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 2.5,
+    "auto": true,
+    "n_picks": 13,
+    "roi": -12.0,
+    "advantage_pp": -8.5
+  },
+  {
+    "league": "2. Bundesliga",
+    "market_family": "result",
+    "market_side": "draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -39.2,
+    "advantage_pp": -10.8
+  },
+  {
+    "league": "Brasileirão Série B",
+    "market_family": "btts",
+    "market_side": "yes",
+    "line": null,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -72.1,
+    "advantage_pp": -28.4
+  },
+  {
     "league": "Brasileirão Série B",
     "market_family": "corners",
     "market_side": "over",
@@ -71,16 +111,6 @@
   },
   {
     "league": "Bundesliga",
-    "market_family": "btts",
-    "market_side": "yes",
-    "line": null,
-    "auto": true,
-    "n_picks": 6,
-    "roi": -32.0,
-    "advantage_pp": -4.5
-  },
-  {
-    "league": "Bundesliga",
     "market_family": "shots",
     "market_side": "over",
     "line": 33.5,
@@ -138,6 +168,46 @@
     "n_picks": 5,
     "roi": -72.2,
     "advantage_pp": -28.1
+  },
+  {
+    "league": "CONMEBOL Libertadores",
+    "market_family": "btts",
+    "market_side": "yes",
+    "line": null,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -34.6,
+    "advantage_pp": -14.0
+  },
+  {
+    "league": "CONMEBOL Libertadores",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 23.5,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -44.6,
+    "advantage_pp": -15.8
+  },
+  {
+    "league": "CONMEBOL Sudamericana",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 8,
+    "roi": -1.0,
+    "advantage_pp": -0.9
+  },
+  {
+    "league": "CONMEBOL Sudamericana",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 8.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -25.5,
+    "advantage_pp": -8.5
   },
   {
     "league": "Campeonato Brasileiro Série A",
@@ -240,6 +310,396 @@
     "advantage_pp": -10.0
   },
   {
+    "league": "Czech First League",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -100.0,
+    "advantage_pp": -28.5
+  },
+  {
+    "league": "Czech First League",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 8.5,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -16.9,
+    "advantage_pp": -4.3
+  },
+  {
+    "league": "Czech First League",
+    "market_family": "double_chance",
+    "market_side": "home_draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -33.8,
+    "advantage_pp": -9.3
+  },
+  {
+    "league": "Czech First League",
+    "market_family": "shots",
+    "market_side": "over",
+    "line": 27.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -10.5,
+    "advantage_pp": -2.0
+  },
+  {
+    "league": "Czech First League",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 6.5,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -100.0,
+    "advantage_pp": -33.0
+  },
+  {
+    "league": "Czech First League",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 27,
+    "roi": -12.9,
+    "advantage_pp": -2.6
+  },
+  {
+    "league": "Czech First League",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 8.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -15.5,
+    "advantage_pp": -8.3
+  },
+  {
+    "league": "DFB Pokal",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 3.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -30.8,
+    "advantage_pp": -12.4
+  },
+  {
+    "league": "Danish Superliga",
+    "market_family": "cards",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -34.6,
+    "advantage_pp": -20.2
+  },
+  {
+    "league": "Danish Superliga",
+    "market_family": "result",
+    "market_side": "home",
+    "line": null,
+    "auto": true,
+    "n_picks": 9,
+    "roi": -14.8,
+    "advantage_pp": 0.2
+  },
+  {
+    "league": "Danish Superliga",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 20,
+    "roi": -41.2,
+    "advantage_pp": -13.1
+  },
+  {
+    "league": "División Profesional",
+    "market_family": "btts",
+    "market_side": "no",
+    "line": null,
+    "auto": true,
+    "n_picks": 15,
+    "roi": -5.9,
+    "advantage_pp": -2.0
+  },
+  {
+    "league": "División Profesional",
+    "market_family": "goals",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 15,
+    "roi": -9.6,
+    "advantage_pp": -4.6
+  },
+  {
+    "league": "HNL",
+    "market_family": "corners",
+    "market_side": "over",
+    "line": 11.5,
+    "auto": true,
+    "n_picks": 15,
+    "roi": -4.7,
+    "advantage_pp": -1.4
+  },
+  {
+    "league": "HNL",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -45.0,
+    "advantage_pp": -13.3
+  },
+  {
+    "league": "HNL",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 2.5,
+    "auto": true,
+    "n_picks": 9,
+    "roi": -1.1,
+    "advantage_pp": -0.9
+  },
+  {
+    "league": "LaLiga 2",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -29.0,
+    "advantage_pp": -8.3
+  },
+  {
+    "league": "LaLiga 2",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 2.5,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -31.3,
+    "advantage_pp": -10.7
+  },
+  {
+    "league": "LaLiga 2",
+    "market_family": "result",
+    "market_side": "away",
+    "line": null,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -59.6,
+    "advantage_pp": -15.0
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "cards",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 8,
+    "roi": -70.0,
+    "advantage_pp": -31.9
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "cards",
+    "market_side": "under",
+    "line": 5.5,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -60.4,
+    "advantage_pp": -36.2
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 14,
+    "roi": -29.6,
+    "advantage_pp": -7.7
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "double_chance",
+    "market_side": "home_draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 9,
+    "roi": -48.1,
+    "advantage_pp": -21.4
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 1.5,
+    "auto": true,
+    "n_picks": 12,
+    "roi": -19.2,
+    "advantage_pp": -13.0
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 2.5,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -38.3,
+    "advantage_pp": -16.7
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "goals",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 8,
+    "roi": -43.9,
+    "advantage_pp": -25.9
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "result",
+    "market_side": "draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 10,
+    "roi": -25.0,
+    "advantage_pp": -6.6
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "shots",
+    "market_side": "over",
+    "line": 29.5,
+    "auto": true,
+    "n_picks": 8,
+    "roi": -21.9,
+    "advantage_pp": -5.6
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 23.5,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -61.9,
+    "advantage_pp": -14.3
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 24.5,
+    "auto": true,
+    "n_picks": 14,
+    "roi": -42.6,
+    "advantage_pp": -10.0
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 25.5,
+    "auto": true,
+    "n_picks": 10,
+    "roi": -2.8,
+    "advantage_pp": 0.0
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -100.0,
+    "advantage_pp": -32.4
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 8.5,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -37.7,
+    "advantage_pp": -7.4
+  },
+  {
+    "league": "LaLiga",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 9.5,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -51.6,
+    "advantage_pp": -19.4
+  },
+  {
+    "league": "Liga 1 Te Apuesto",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 6.5,
+    "auto": true,
+    "n_picks": 13,
+    "roi": -20.4,
+    "advantage_pp": -6.0
+  },
+  {
+    "league": "Liga 1 Te Apuesto",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -46.6,
+    "advantage_pp": -19.4
+  },
+  {
+    "league": "Liga 1 Te Apuesto",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 8.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -56.7,
+    "advantage_pp": -22.0
+  },
+  {
+    "league": "Liga 1 Te Apuesto",
+    "market_family": "result",
+    "market_side": "away",
+    "line": null,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -47.5,
+    "advantage_pp": -11.9
+  },
+  {
+    "league": "Liga MX",
+    "market_family": "btts",
+    "market_side": "no",
+    "line": null,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -50.0,
+    "advantage_pp": -20.3
+  },
+  {
     "league": "Liga MX",
     "market_family": "corners",
     "market_side": "over",
@@ -308,6 +768,96 @@
     "n_picks": 12,
     "roi": -45.8,
     "advantage_pp": -13.8
+  },
+  {
+    "league": "Liga Portugal Betclic",
+    "market_family": "cards",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -35.0,
+    "advantage_pp": -18.3
+  },
+  {
+    "league": "Liga Portugal Betclic",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 16,
+    "roi": -54.4,
+    "advantage_pp": -17.1
+  },
+  {
+    "league": "Liga Portugal Betclic",
+    "market_family": "double_chance",
+    "market_side": "home_draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -40.8,
+    "advantage_pp": -10.1
+  },
+  {
+    "league": "Liga Portugal Betclic",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 1.5,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -11.2,
+    "advantage_pp": -8.9
+  },
+  {
+    "league": "Liga Portugal Betclic",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 2.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -100.0,
+    "advantage_pp": -41.1
+  },
+  {
+    "league": "Liga Portugal Betclic",
+    "market_family": "result",
+    "market_side": "draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -100.0,
+    "advantage_pp": -26.1
+  },
+  {
+    "league": "Liga Portugal Betclic",
+    "market_family": "shots",
+    "market_side": "over",
+    "line": 28.5,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -30.5,
+    "advantage_pp": -10.6
+  },
+  {
+    "league": "Liga Portugal Betclic",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 23.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -44.2,
+    "advantage_pp": -12.9
+  },
+  {
+    "league": "Liga Portugal Betclic",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 6.5,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -100.0,
+    "advantage_pp": -30.9
   },
   {
     "league": "Liga Profesional de Fútbol",
@@ -408,6 +958,106 @@
     "n_picks": 54,
     "roi": -38.3,
     "advantage_pp": -11.0
+  },
+  {
+    "league": "Liga de Primera",
+    "market_family": "result",
+    "market_side": "draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -100.0,
+    "advantage_pp": -27.0
+  },
+  {
+    "league": "Liga de Primera",
+    "market_family": "result",
+    "market_side": "home",
+    "line": null,
+    "auto": true,
+    "n_picks": 15,
+    "roi": -20.0,
+    "advantage_pp": -4.2
+  },
+  {
+    "league": "LigaPro Serie A",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 21,
+    "roi": -21.9,
+    "advantage_pp": -7.3
+  },
+  {
+    "league": "LigaPro Serie A",
+    "market_family": "result",
+    "market_side": "draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 29,
+    "roi": -40.9,
+    "advantage_pp": -12.3
+  },
+  {
+    "league": "Ligue 1",
+    "market_family": "cards",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 16,
+    "roi": -4.3,
+    "advantage_pp": -3.0
+  },
+  {
+    "league": "Ligue 1",
+    "market_family": "double_chance",
+    "market_side": "home_draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -37.6,
+    "advantage_pp": -14.2
+  },
+  {
+    "league": "Ligue 1",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 1.5,
+    "auto": true,
+    "n_picks": 8,
+    "roi": -16.7,
+    "advantage_pp": -12.6
+  },
+  {
+    "league": "Ligue 1",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 25.5,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -40.0,
+    "advantage_pp": -10.3
+  },
+  {
+    "league": "Ligue 1",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 16,
+    "roi": -40.6,
+    "advantage_pp": -13.6
+  },
+  {
+    "league": "MLS",
+    "market_family": "btts",
+    "market_side": "no",
+    "line": null,
+    "auto": true,
+    "n_picks": 41,
+    "roi": -10.1,
+    "advantage_pp": -3.3
   },
   {
     "league": "MLS",
@@ -511,6 +1161,16 @@
   },
   {
     "league": "Premier League",
+    "market_family": "corners",
+    "market_side": "under",
+    "line": 8.5,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -7.1,
+    "advantage_pp": -4.3
+  },
+  {
+    "league": "Premier League",
     "market_family": "double_chance",
     "market_side": "draw_away",
     "line": null,
@@ -565,9 +1225,29 @@
     "market_side": "under",
     "line": 23.5,
     "auto": true,
-    "n_picks": 9,
-    "roi": -58.9,
-    "advantage_pp": -19.8
+    "n_picks": 12,
+    "roi": -69.2,
+    "advantage_pp": -24.7
+  },
+  {
+    "league": "Premier League",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 25.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -1.3,
+    "advantage_pp": -1.7
+  },
+  {
+    "league": "Premier League",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 8.5,
+    "auto": true,
+    "n_picks": 8,
+    "roi": -62.0,
+    "advantage_pp": -23.1
   },
   {
     "league": "Primera A",
@@ -588,6 +1268,126 @@
     "n_picks": 41,
     "roi": -10.5,
     "advantage_pp": -2.7
+  },
+  {
+    "league": "Primera División",
+    "market_family": "cards",
+    "market_side": "under",
+    "line": 5.5,
+    "auto": true,
+    "n_picks": 14,
+    "roi": -1.6,
+    "advantage_pp": -2.2
+  },
+  {
+    "league": "Primera División",
+    "market_family": "result",
+    "market_side": "home",
+    "line": null,
+    "auto": true,
+    "n_picks": 14,
+    "roi": -15.2,
+    "advantage_pp": -0.7
+  },
+  {
+    "league": "Primera Nacional",
+    "market_family": "btts",
+    "market_side": "yes",
+    "line": null,
+    "auto": true,
+    "n_picks": 23,
+    "roi": -15.3,
+    "advantage_pp": -6.1
+  },
+  {
+    "league": "Primera Nacional",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 2.5,
+    "auto": true,
+    "n_picks": 45,
+    "roi": -17.6,
+    "advantage_pp": -6.1
+  },
+  {
+    "league": "Primera Nacional",
+    "market_family": "result",
+    "market_side": "home",
+    "line": null,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -61.0,
+    "advantage_pp": -17.5
+  },
+  {
+    "league": "Pro League",
+    "market_family": "cards",
+    "market_side": "under",
+    "line": 2.5,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -100.0,
+    "advantage_pp": -30.2
+  },
+  {
+    "league": "Pro League",
+    "market_family": "double_chance",
+    "market_side": "home_draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 9,
+    "roi": -29.7,
+    "advantage_pp": -8.7
+  },
+  {
+    "league": "Pro League",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 2.5,
+    "auto": true,
+    "n_picks": 10,
+    "roi": -6.8,
+    "advantage_pp": -5.5
+  },
+  {
+    "league": "Pro League",
+    "market_family": "shots",
+    "market_side": "over",
+    "line": 31.5,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -24.0,
+    "advantage_pp": -7.0
+  },
+  {
+    "league": "Pro League",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 23.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -100.0,
+    "advantage_pp": -28.9
+  },
+  {
+    "league": "Pro League",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 24.5,
+    "auto": true,
+    "n_picks": 9,
+    "roi": -29.4,
+    "advantage_pp": -6.9
+  },
+  {
+    "league": "Pro League",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 25.5,
+    "auto": true,
+    "n_picks": 18,
+    "roi": -21.1,
+    "advantage_pp": -6.7
   },
   {
     "league": "Saudi Pro League",
@@ -635,9 +1435,9 @@
     "market_side": "under",
     "line": 22.5,
     "auto": true,
-    "n_picks": 6,
-    "roi": -42.5,
-    "advantage_pp": -11.5
+    "n_picks": 7,
+    "roi": -12.9,
+    "advantage_pp": -1.0
   },
   {
     "league": "Saudi Pro League",
@@ -645,9 +1445,69 @@
     "market_side": "under",
     "line": 24.5,
     "auto": true,
+    "n_picks": 7,
+    "roi": -8.6,
+    "advantage_pp": -3.1
+  },
+  {
+    "league": "Scottish Premiership",
+    "market_family": "btts",
+    "market_side": "no",
+    "line": null,
+    "auto": true,
     "n_picks": 5,
-    "roi": -22.0,
-    "advantage_pp": -9.1
+    "roi": -52.4,
+    "advantage_pp": -23.0
+  },
+  {
+    "league": "Scottish Premiership",
+    "market_family": "double_chance",
+    "market_side": "home_draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -28.0,
+    "advantage_pp": -12.1
+  },
+  {
+    "league": "Scottish Premiership",
+    "market_family": "goals",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -10.2,
+    "advantage_pp": -7.2
+  },
+  {
+    "league": "Scottish Premiership",
+    "market_family": "result",
+    "market_side": "draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 8,
+    "roi": -50.6,
+    "advantage_pp": -13.9
+  },
+  {
+    "league": "Scottish Premiership",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 15,
+    "roi": -63.2,
+    "advantage_pp": -22.5
+  },
+  {
+    "league": "Serie A",
+    "market_family": "btts",
+    "market_side": "yes",
+    "line": null,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -28.9,
+    "advantage_pp": -9.3
   },
   {
     "league": "Serie A",
@@ -693,11 +1553,21 @@
     "league": "Serie A",
     "market_family": "shots",
     "market_side": "under",
+    "line": 21.5,
+    "auto": true,
+    "n_picks": 12,
+    "roi": -3.8,
+    "advantage_pp": -4.0
+  },
+  {
+    "league": "Serie A",
+    "market_family": "shots",
+    "market_side": "under",
     "line": 22.5,
     "auto": true,
-    "n_picks": 10,
-    "roi": -28.0,
-    "advantage_pp": -7.0
+    "n_picks": 12,
+    "roi": -16.7,
+    "advantage_pp": -3.8
   },
   {
     "league": "Serie A",
@@ -705,9 +1575,209 @@
     "market_side": "under",
     "line": 23.5,
     "auto": true,
-    "n_picks": 10,
+    "n_picks": 11,
+    "roi": -75.7,
+    "advantage_pp": -18.7
+  },
+  {
+    "league": "Trendyol Süper Lig",
+    "market_family": "double_chance",
+    "market_side": "draw_away",
+    "line": null,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -11.6,
+    "advantage_pp": -1.8
+  },
+  {
+    "league": "Trendyol Süper Lig",
+    "market_family": "result",
+    "market_side": "draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 5,
     "roi": -100.0,
-    "advantage_pp": -26.8
+    "advantage_pp": -26.9
+  },
+  {
+    "league": "Trendyol Süper Lig",
+    "market_family": "shots",
+    "market_side": "over",
+    "line": 29.5,
+    "auto": true,
+    "n_picks": 6,
+    "roi": -34.2,
+    "advantage_pp": -10.6
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "btts",
+    "market_side": "yes",
+    "line": null,
+    "auto": true,
+    "n_picks": 12,
+    "roi": -26.6,
+    "advantage_pp": -7.9
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "cards",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 9,
+    "roi": -3.1,
+    "advantage_pp": -2.7
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "double_chance",
+    "market_side": "home_draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -38.5,
+    "advantage_pp": -13.7
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "goals",
+    "market_side": "over",
+    "line": 2.5,
+    "auto": true,
+    "n_picks": 5,
+    "roi": -67.0,
+    "advantage_pp": -34.2
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "goals",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -76.9,
+    "advantage_pp": -45.1
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "result",
+    "market_side": "home",
+    "line": null,
+    "auto": true,
+    "n_picks": 17,
+    "roi": -10.4,
+    "advantage_pp": -0.1
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 23.5,
+    "auto": true,
+    "n_picks": 7,
+    "roi": -47.1,
+    "advantage_pp": -16.4
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 25.5,
+    "auto": true,
+    "n_picks": 9,
+    "roi": -73.3,
+    "advantage_pp": -19.6
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 13,
+    "roi": -9.2,
+    "advantage_pp": 0.6
+  },
+  {
+    "league": "UEFA Champions League",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 8.5,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -100.0,
+    "advantage_pp": -32.5
+  },
+  {
+    "league": "UEFA Europa League",
+    "market_family": "cards",
+    "market_side": "under",
+    "line": 4.5,
+    "auto": true,
+    "n_picks": 23,
+    "roi": -37.1,
+    "advantage_pp": -19.8
+  },
+  {
+    "league": "UEFA Europa League",
+    "market_family": "double_chance",
+    "market_side": "home_draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 13,
+    "roi": -43.5,
+    "advantage_pp": -18.9
+  },
+  {
+    "league": "UEFA Europa League",
+    "market_family": "result",
+    "market_side": "draw",
+    "line": null,
+    "auto": true,
+    "n_picks": 8,
+    "roi": -53.8,
+    "advantage_pp": -13.5
+  },
+  {
+    "league": "UEFA Europa League",
+    "market_family": "result",
+    "market_side": "home",
+    "line": null,
+    "auto": true,
+    "n_picks": 11,
+    "roi": -17.7,
+    "advantage_pp": -6.5
+  },
+  {
+    "league": "UEFA Europa League",
+    "market_family": "shots",
+    "market_side": "over",
+    "line": 30.5,
+    "auto": true,
+    "n_picks": 18,
+    "roi": -10.8,
+    "advantage_pp": -3.2
+  },
+  {
+    "league": "UEFA Europa League",
+    "market_family": "shots",
+    "market_side": "under",
+    "line": 24.5,
+    "auto": true,
+    "n_picks": 14,
+    "roi": -1.8,
+    "advantage_pp": -1.3
+  },
+  {
+    "league": "UEFA Europa League",
+    "market_family": "shots_target",
+    "market_side": "under",
+    "line": 7.5,
+    "auto": true,
+    "n_picks": 44,
+    "roi": -21.0,
+    "advantage_pp": -6.5
   },
   {
     "league": "VriendenLoterij Eredivisie",

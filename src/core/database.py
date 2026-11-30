@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import create_engine, event, text, inspect
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from src.config import settings
@@ -47,7 +47,7 @@ def _column_exists(conn, table: str, column: str) -> bool:
 
 def init_db() -> None:
     """Create all tables and run idempotent schema migrations."""
-                
+
     Base.metadata.create_all(bind=engine)
 
     with engine.connect() as conn:

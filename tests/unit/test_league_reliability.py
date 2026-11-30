@@ -1,5 +1,7 @@
 import math
+
 import pytest
+
 from src.ui.api.compare import _compute_league_reliability_score
 from src.ui.api.compare_models import LeagueStats
 
@@ -34,8 +36,8 @@ def test_lrs_high_matches_with_metrics_no_picks():
         avg_cards_per_game=4.5,
     )
     # Give avg_xg_per_game and avg_fouls_per_game
-    setattr(league, "avg_xg_per_game", 2.5)
-    setattr(league, "avg_fouls_per_game", 22.0)
+    league.avg_xg_per_game = 2.5
+    league.avg_fouls_per_game = 22.0
 
     score = _compute_league_reliability_score(league)
     expected_s_matches = 0.50 / (1.0 + math.exp(-3.0))
@@ -122,7 +124,7 @@ def test_lrs_bounds():
         avg_corners_per_game=10.0,
         avg_cards_per_game=4.0,
     )
-    setattr(league_stellar, "avg_xg_per_game", 3.0)
-    setattr(league_stellar, "avg_fouls_per_game", 20.0)
+    league_stellar.avg_xg_per_game = 3.0
+    league_stellar.avg_fouls_per_game = 20.0
     assert _compute_league_reliability_score(league_stellar) <= 1.00
 

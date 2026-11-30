@@ -15,10 +15,10 @@ Cubre las 9 verificaciones obligatorias:
 
 from __future__ import annotations
 
-import os
 import json
+import os
 import unittest
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -28,10 +28,9 @@ from src.models.calibration import (
     walk_forward_calibrate,
 )
 from src.ui.api.compare import (
-    get_calibrator_for_timestamp,
     get_calibration_version_for_timestamp,
+    get_calibrator_for_timestamp,
     reset_calibrator_cache,
-    CALIBRATION_ARTIFACT_PATH,
 )
 
 
@@ -130,14 +129,13 @@ class TestCalibrationTemporalTraceability(unittest.TestCase):
             "odds": 2.10,
         }
         # Si la calibración activa cambia, el dict inmutable no se ve afectado
-        active_version_changed = "v99"
         self.assertEqual(snapshot["calibrated_prob"], 0.55)
         self.assertEqual(snapshot["calibration_version"], "v1")
 
     def test_05_counterfactual_analysis_applies_new_curve_without_db_write(self):
-        import json
         from sqlalchemy import create_engine
         from sqlalchemy.orm import Session
+
         from src.core.database import Base
         from src.core.domain import AnalysisHistory
         from src.services.admin_picks_service import run_counterfactual_analysis
@@ -175,7 +173,7 @@ class TestCalibrationTemporalTraceability(unittest.TestCase):
 
     def test_07_walk_forward_prevents_leakage_across_simultaneous_picks(self):
         # Mismas fechas para picks simultáneos
-        ts = datetime(2025, 1, 1, 15, 0, tzinfo=timezone.utc)
+        ts = datetime(2025, 1, 1, 15, 0, tzinfo=UTC)
         samples = []
         for i in range(150):
             samples.append(
@@ -239,8 +237,8 @@ class TestCalibrationTemporalTraceability(unittest.TestCase):
         class DummySession:
             def query(self, model):
                 records = [
-                    DummyRecord(datetime(2025, 1, 10, tzinfo=timezone.utc)),
-                    DummyRecord(datetime(2025, 5, 20, tzinfo=timezone.utc)),
+                    DummyRecord(datetime(2025, 1, 10, tzinfo=UTC)),
+                    DummyRecord(datetime(2025, 5, 20, tzinfo=UTC)),
                 ]
                 return DummyQuery(records)
             def close(self):

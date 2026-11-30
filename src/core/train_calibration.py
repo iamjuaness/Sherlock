@@ -33,19 +33,20 @@ import json
 import logging
 import random
 import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any
 
-from src.domain.settlement import Outcome, outcome_from_legacy, outcome_hit_value
 from src.domain.market_taxonomy import (
     CATEGORICAL_FAMILIES,
+    extract_market_line,
+    line_bucket_for,
     normalize_market_family,
     normalize_market_side,
-    line_bucket_for,
-    extract_market_line,
 )
+from src.domain.settlement import Outcome, outcome_from_legacy, outcome_hit_value
 from src.models.calibration import (
     DEFAULT_MIN_SAMPLES,
     DEFAULT_PRIOR_STRENGTH,
@@ -154,11 +155,11 @@ def _pick_probability(pick: dict) -> float | None:
 
 def _coerce_datetime(value: Any) -> datetime | None:
     if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
     if isinstance(value, str):
         try:
             dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+            return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
         except ValueError:
             return None
     return None
@@ -171,7 +172,7 @@ def _coerce_cutoff_datetime(value: Any) -> datetime | None:
     partidos de ese día completo.
     """
     if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
     if isinstance(value, str):
         stripped = value.strip()
         # Fecha pura sin componente horaria
@@ -180,19 +181,19 @@ def _coerce_cutoff_datetime(value: Any) -> datetime | None:
                 d = datetime.strptime(stripped, "%Y-%m-%d")
                 return d.replace(
                     hour=23, minute=59, second=59,
-                    microsecond=999999, tzinfo=timezone.utc,
+                    microsecond=999999, tzinfo=UTC,
                 )
             except ValueError:
                 return None
         try:
             dt = datetime.fromisoformat(stripped.replace("Z", "+00:00"))
-            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+            return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
         except ValueError:
             return None
     return None
 
 
-def _until_date_label(until_date: "datetime | str | None") -> str:
+def _until_date_label(until_date: datetime | str | None) -> str:
     """Devuelve 'YYYY-MM-DD' a partir de un until_date para usar en nombres de archivo."""
     if isinstance(until_date, str):
         return until_date.strip()[:10]
@@ -293,10 +294,6 @@ def extract_samples(
             or row.get("match_date")
         )
 
-        result_available_at = _coerce_datetime(
-            row.get("result_available_at_utc")
-            or row.get("match_date")
-        )
 
         league = (
             row.get("league")
@@ -543,7 +540,7 @@ def _paired_bootstrap_brier(
         nan = float("nan")
         return {"mean_diff": nan, "ci_low": nan, "ci_high": nan, "p_cand_better": nan}
 
-    diffs = [(c - o) ** 2 - (a - o) ** 2 for c, a, o in zip(cand_probs, act_probs, outcomes)]
+    diffs = [(c - o) ** 2 - (a - o) ** 2 for c, a, o in zip(cand_probs, act_probs, outcomes, strict=False)]
     rng = random.Random(seed)
     boots = sorted(sum(rng.choices(diffs, k=n)) / n for _ in range(n_boot))
     return {
@@ -779,7 +776,7 @@ class TrainingReport:
             lines.append(cmp_text)
         if self.segments:
             lines.append(f"segmentos: {len(self.segments)}")
-        return "\n".join(l for l in lines if l)
+        return "\n".join(ln for ln in lines if ln)
 
 
 # Rejilla de la búsqueda automática: κ (prior) y mínimo de muestras por segmento.
@@ -985,7 +982,7 @@ def train_calibrator(
         calibrator.metadata["cutoff_date"] = cutoff_label
         try:
             cutoff_dt = datetime.strptime(cutoff_label, "%Y-%m-%d").replace(
-                hour=23, minute=59, second=59, tzinfo=timezone.utc
+                hour=23, minute=59, second=59, tzinfo=UTC
             )
             calibrator.version = cutoff_dt.strftime("cal-v2-%Y%m%dT%H%M%SZ")
             # Vigente desde el cierre del corte: los partidos posteriores usan esta

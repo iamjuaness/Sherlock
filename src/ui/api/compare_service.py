@@ -5,55 +5,45 @@ Extraído de src/ui/api/compare.py (Lote 3). Depende de compare.py para el motor
 
 from __future__ import annotations
 
-from typing import Optional, Any
-from src.core.entity_resolver import competition_filter
-from src.domain.eligibility import (
-    BlockReason,
-)
-from src.ui.api.compare_models import (  # noqa: F401  (re-export)
-    SportType,
-    FootballTeamStats,
-    LeagueStats,
-    FootballOdds,
-    FootballCompareRequest,
-    ValueIndicator,
-    StatComparison,
-    ProjectedLine,
-    CompareResponse,
-)
-from src.domain.stake_engine import (
-    RiskPolicy,
-)
-from src.core.prediction.lambdas import (  # re-export: moved out of compare.py
-    _compute_team_goals_lambda,
-    _compute_team_corners_lambda,
-    _compute_team_cards_lambda,
-    _compute_team_shots_lambda,
-    _compute_team_shots_target_lambda,
-    _compute_team_fouls_lambda,
-    _compute_team_offsides_lambda,
-    _compute_corners_lambda,
-    _compute_cards_lambda,
-    _compute_shots_lambda,
-    _compute_shots_target_lambda,
-    _compute_fouls_lambda,
-    _compute_offsides_lambda,
-)
-from src.core.prediction.score_matrix import (  # re-export: moved out of compare.py
-    fit_dixon_coles_rho,
-    fit_market_lambdas,
-    _dc_score_matrix,
-    _sum_score_matrix_1x2_and_markets,
-    _matrix_over_under,
-)
-from src.domain.portfolio import apply_portfolio_exposure_cap
 import asyncio
-from src.models.market_probability import remove_vig_power
+import os
 from datetime import datetime
+from typing import Any
+
+from src.core.entity_resolver import competition_filter
 from src.core.math.calibration import (
     normalize_categorical_market,
 )
-import os
+from src.core.prediction.lambdas import (  # re-export: moved out of compare.py
+    _compute_cards_lambda,
+    _compute_corners_lambda,
+    _compute_fouls_lambda,
+    _compute_offsides_lambda,
+    _compute_shots_lambda,
+    _compute_shots_target_lambda,
+    _compute_team_cards_lambda,
+    _compute_team_corners_lambda,
+    _compute_team_fouls_lambda,
+    _compute_team_goals_lambda,
+    _compute_team_offsides_lambda,
+    _compute_team_shots_lambda,
+    _compute_team_shots_target_lambda,
+)
+from src.core.prediction.score_matrix import (  # re-export: moved out of compare.py
+    _dc_score_matrix,
+    _matrix_over_under,
+    _sum_score_matrix_1x2_and_markets,
+    fit_dixon_coles_rho,
+    fit_market_lambdas,
+)
+from src.domain.eligibility import (
+    BlockReason,
+)
+from src.domain.portfolio import apply_portfolio_exposure_cap
+from src.domain.stake_engine import (
+    RiskPolicy,
+)
+from src.models.market_probability import remove_vig_power
 from src.ui.api.compare import (
     MIN_STAKE,
     _are_contradictory,
@@ -80,6 +70,17 @@ from src.ui.api.compare import (
     logger,
     resolve_match_picks_correlation,
 )
+from src.ui.api.compare_models import (  # noqa: F401  (re-export)
+    CompareResponse,
+    FootballCompareRequest,
+    FootballOdds,
+    FootballTeamStats,
+    LeagueStats,
+    ProjectedLine,
+    SportType,
+    StatComparison,
+    ValueIndicator,
+)
 
 
 async def generate_football_analysis(
@@ -91,7 +92,6 @@ async def generate_football_analysis(
     competition: str = "Desconocida",
     user_context: str = "",
 ) -> str:
-    MAX_MARKETS_FOR_LLM = 4
     MAX_PROJ_FOR_LLM = 4
 
     scored_picks = []
@@ -318,7 +318,9 @@ async def _call_openrouter(prompt: str) -> str:
         return "Para generar el análisis con IA, configura OPENROUTER_MODEL en tu .env"
 
     fallback_model = os.environ.get("OPENROUTER_FALLBACK_MODEL")
-    from openai import AsyncOpenAI  # import diferido: ~1.8 s que los workers de recálculo no necesitan
+    from openai import (
+        AsyncOpenAI,  # import diferido: ~1.8 s que los workers de recálculo no necesitan
+    )
 
     client = AsyncOpenAI(
         base_url="https://openrouter.ai/api/v1",
@@ -437,11 +439,11 @@ async def _call_openrouter(prompt: str) -> str:
 async def compare_football(
     req: FootballCompareRequest,
     db: Any = None,
-    exclude_match_id: Optional[Any] = None,
-    current_match_date: Optional[Any] = None,
-    precomputed_historical_records: Optional[list] = None,
-    precomputed_team_index: Optional[dict] = None,
-    precomputed_league_stats: Optional[dict] = None,
+    exclude_match_id: Any | None = None,
+    current_match_date: Any | None = None,
+    precomputed_historical_records: list | None = None,
+    precomputed_team_index: dict | None = None,
+    precomputed_league_stats: dict | None = None,
 ) -> CompareResponse:
     """
     NOTA DE FIX:
@@ -1833,8 +1835,6 @@ async def compare_football(
         min_stake_threshold=float(MIN_STAKE),  # unidades absolutas (no fracción bankroll)
     )
 
-    h_adv = sum(1 for c in comparisons if c.advantage == "home")
-    a_adv = sum(1 for c in comparisons if c.advantage == "away")
     vp = [
         v
         for v in values

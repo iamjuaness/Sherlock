@@ -3,47 +3,52 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, List, Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
 from src.core.database import get_db
 from src.schemas.admin import (
+    AuditLogOut,
     DashboardSummaryOut,
-    PickItemOut,
-    PickDetailOut,
-    PaginationMeta,
-    OperationalFieldsUpdate,
-    StatsGroupedOut,
-    StatsAnomaliesOut,
-    DatabaseTableInfo,
-    DatabaseTableSchema,
+    DatabaseQuery,
     DatabaseRowsOut,
     DatabaseRowUpdate,
-    AuditLogOut,
+    DatabaseTableInfo,
+    DatabaseTableSchema,
+    OperationalFieldsUpdate,
+    PickDetailOut,
+    StatsAnomaliesOut,
+    StatsGroupedOut,
+)
+from src.services.admin_audit_service import get_audit_logs
+from src.services.admin_database_service import (
+    delete_table_row,
+    export_table,
+    get_table_row,
+    get_table_schema,
+    insert_table_row,
+    list_whitelisted_tables,
+    query_table_rows,
+    run_readonly_query,
+    update_table_row,
 )
 from src.services.admin_picks_service import (
-    query_picks,
-    get_pick_detail,
-    update_operational_fields,
-    mark_for_recalculation,
     export_picks_file,
+    get_pick_detail,
+    mark_for_recalculation,
+    query_picks,
+    update_operational_fields,
 )
 from src.services.admin_stats_service import (
     calculate_dashboard_summary,
-    get_grouped_stats,
     detect_data_anomalies,
     export_stats_file,
+    get_grouped_stats,
 )
-from src.services.admin_database_service import (
-    list_whitelisted_tables,
-    get_table_schema,
-    query_table_rows,
-    update_table_row,
-)
-from src.services.admin_audit_service import get_audit_logs
+from src.ui.api.shared import data_cached
 
 admin_router = APIRouter(tags=["Admin Panel"])
 
@@ -102,20 +107,21 @@ for _src, _dst in _LEGACY_ADMIN_REDIRECTS.items():
 # ── Dashboard API ──
 
 @admin_router.get("/api/v1/admin/dashboard/summary", response_model=DashboardSummaryOut)
+@data_cached
 def get_admin_dashboard_summary(
-    date_range: Optional[str] = Query(None, description="Preset date range (today, 3d, 7d, 30d, all)"),
-    date_from: Optional[str] = Query(None),
-    date_to: Optional[str] = Query(None),
-    competition: Optional[str] = Query(None),
-    market: Optional[str] = Query(None),
-    category: Optional[str] = Query(None),
-    bookmaker: Optional[str] = Query(None),
-    status_filter: Optional[str] = Query(None, alias="status"),
-    count_in_profitability: Optional[bool] = Query(None),
-    is_blacklisted: Optional[bool] = Query(None),
-    is_value: Optional[bool] = Query(None),
-    is_publishable: Optional[bool] = Query(None),
-    is_underdog: Optional[bool] = Query(None),
+    date_range: str | None = Query(None, description="Preset date range (today, 3d, 7d, 30d, all)"),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    competition: str | None = Query(None),
+    market: str | None = Query(None),
+    category: str | None = Query(None),
+    bookmaker: str | None = Query(None),
+    status_filter: str | None = Query(None, alias="status"),
+    count_in_profitability: bool | None = Query(None),
+    is_blacklisted: bool | None = Query(None),
+    is_value: bool | None = Query(None),
+    is_publishable: bool | None = Query(None),
+    is_underdog: bool | None = Query(None),
     min_sample: int = Query(10, ge=1),
     db: Session = Depends(get_db),
 ):
@@ -144,28 +150,29 @@ def get_admin_dashboard_summary(
 def get_admin_picks(
     page: int = Query(1, ge=1),
     page_size: int = Query(50),
-    search: Optional[str] = Query(None),
-    date_from: Optional[str] = Query(None),
-    date_to: Optional[str] = Query(None),
-    competition: Optional[str] = Query(None),
-    team: Optional[str] = Query(None),
-    market: Optional[str] = Query(None),
-    status_filter: Optional[str] = Query(None, alias="status"),
-    category: Optional[str] = Query(None),
-    bookmaker: Optional[str] = Query(None),
-    min_odds: Optional[float] = Query(None),
-    max_odds: Optional[float] = Query(None),
-    min_edge: Optional[float] = Query(None),
-    max_edge: Optional[float] = Query(None),
+    search: str | None = Query(None),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    competition: str | None = Query(None),
+    team: str | None = Query(None),
+    market: str | None = Query(None),
+    status_filter: str | None = Query(None, alias="status"),
+    category: str | None = Query(None),
+    bookmaker: str | None = Query(None),
+    min_odds: float | None = Query(None),
+    max_odds: float | None = Query(None),
+    min_edge: float | None = Query(None),
+    max_edge: float | None = Query(None),
     only_resolved: bool = Query(False),
     only_pending: bool = Query(False),
-    count_in_profitability: Optional[bool] = Query(None),
-    needs_recalc: Optional[bool] = Query(None),
-    is_blacklisted: Optional[bool] = Query(None),
-    is_value: Optional[bool] = Query(None),
-    is_publishable: Optional[bool] = Query(None),
-    is_underdog: Optional[bool] = Query(None),
-    filter_correlated: bool = Query(True),
+    count_in_profitability: bool | None = Query(None),
+    needs_recalc: bool | None = Query(None),
+    is_blacklisted: bool | None = Query(None),
+    is_value: bool | None = Query(None),
+    is_publishable: bool | None = Query(None),
+    is_underdog: bool | None = Query(None),
+    filter_correlated: bool = Query(False),
+    publication: str = Query("published", pattern="^(published|unpublished|all)$"),
     sort_by: str = Query("match_date"),
     sort_dir: str = Query("desc"),
     db: Session = Depends(get_db),
@@ -196,6 +203,7 @@ def get_admin_picks(
         is_publishable=is_publishable,
         is_underdog=is_underdog,
         filter_correlated=filter_correlated,
+        publication=publication,
         sort_by=sort_by,
         sort_dir=sort_dir,
     )
@@ -205,27 +213,29 @@ def get_admin_picks(
 @admin_router.get("/api/v1/admin/picks/export")
 def export_admin_picks(
     export_format: str = Query("excel"),
-    search: Optional[str] = Query(None),
-    date_from: Optional[str] = Query(None),
-    date_to: Optional[str] = Query(None),
-    competition: Optional[str] = Query(None),
-    team: Optional[str] = Query(None),
-    market: Optional[str] = Query(None),
-    status_filter: Optional[str] = Query(None, alias="status"),
-    category: Optional[str] = Query(None),
-    bookmaker: Optional[str] = Query(None),
-    min_odds: Optional[float] = Query(None),
-    max_odds: Optional[float] = Query(None),
-    min_edge: Optional[float] = Query(None),
-    max_edge: Optional[float] = Query(None),
+    search: str | None = Query(None),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    competition: str | None = Query(None),
+    team: str | None = Query(None),
+    market: str | None = Query(None),
+    status_filter: str | None = Query(None, alias="status"),
+    category: str | None = Query(None),
+    bookmaker: str | None = Query(None),
+    min_odds: float | None = Query(None),
+    max_odds: float | None = Query(None),
+    min_edge: float | None = Query(None),
+    max_edge: float | None = Query(None),
     only_resolved: bool = Query(False),
     only_pending: bool = Query(False),
-    count_in_profitability: Optional[bool] = Query(None),
-    needs_recalc: Optional[bool] = Query(None),
-    is_blacklisted: Optional[bool] = Query(None),
-    is_value: Optional[bool] = Query(None),
-    is_publishable: Optional[bool] = Query(None),
-    is_underdog: Optional[bool] = Query(None),
+    count_in_profitability: bool | None = Query(None),
+    needs_recalc: bool | None = Query(None),
+    is_blacklisted: bool | None = Query(None),
+    is_value: bool | None = Query(None),
+    is_publishable: bool | None = Query(None),
+    is_underdog: bool | None = Query(None),
+    publication: str = Query("published", pattern="^(published|unpublished|all)$"),
+    filter_correlated: bool = Query(False),
     sort_by: str = Query("match_date"),
     sort_dir: str = Query("desc"),
     db: Session = Depends(get_db),
@@ -254,6 +264,8 @@ def export_admin_picks(
         is_value=is_value,
         is_publishable=is_publishable,
         is_underdog=is_underdog,
+        filter_correlated=filter_correlated,
+        publication=publication,
         sort_by=sort_by,
         sort_dir=sort_dir,
     )
@@ -265,8 +277,12 @@ def export_admin_picks(
 
 
 @admin_router.get("/api/v1/admin/picks/{analysis_id}", response_model=PickDetailOut)
-def get_admin_pick_detail(analysis_id: str, db: Session = Depends(get_db)):
-    detail = get_pick_detail(db, analysis_id)
+def get_admin_pick_detail(
+    analysis_id: str,
+    pick_id: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    detail = get_pick_detail(db, analysis_id, pick_id)
     if not detail:
         raise HTTPException(status_code=404, detail="Pick no encontrado.")
     return detail
@@ -300,17 +316,35 @@ def admin_update_pick_operational(
 # ── Stats API ──
 
 @admin_router.get("/api/v1/admin/stats/grouped", response_model=StatsGroupedOut)
+@data_cached
 def get_admin_stats_grouped(
     group_by: str = Query("competition"),
     min_sample: int = Query(1, ge=1),
-    date_from: Optional[str] = Query(None),
-    date_to: Optional[str] = Query(None),
+    date_from: str | None = Query(None),
+    date_to: str | None = Query(None),
+    publication: str = Query("published", pattern="^(published|unpublished|all)$"),
+    date_range: str | None = Query(None),
+    competition: str | None = Query(None),
+    status_filter: str | None = Query(None, alias="status"),
+    count_in_profitability: bool | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    return get_grouped_stats(db, group_by=group_by, min_sample=min_sample, date_from=date_from, date_to=date_to)
+    return get_grouped_stats(
+        db,
+        group_by=group_by,
+        min_sample=min_sample,
+        date_from=date_from,
+        date_to=date_to,
+        publication=publication,
+        date_range=date_range,
+        competition=competition,
+        status=status_filter,
+        count_in_profitability=count_in_profitability,
+    )
 
 
 @admin_router.get("/api/v1/admin/stats/anomalies", response_model=StatsAnomaliesOut)
+@data_cached
 def get_admin_stats_anomalies(db: Session = Depends(get_db)):
     return detect_data_anomalies(db)
 
@@ -319,9 +353,23 @@ def get_admin_stats_anomalies(db: Session = Depends(get_db)):
 def export_admin_stats(
     export_format: str = Query("csv"),
     group_by: str = Query("competition"),
+    publication: str = Query("published", pattern="^(published|unpublished|all)$"),
+    date_range: str | None = Query(None),
+    competition: str | None = Query(None),
+    status_filter: str | None = Query(None, alias="status"),
+    count_in_profitability: bool | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    content, mime_type, filename = export_stats_file(db, export_format=export_format, group_by=group_by)
+    content, mime_type, filename = export_stats_file(
+        db,
+        export_format=export_format,
+        group_by=group_by,
+        publication=publication,
+        date_range=date_range,
+        competition=competition,
+        status=status_filter,
+        count_in_profitability=count_in_profitability,
+    )
     return Response(
         content=content,
         media_type=mime_type,
@@ -331,7 +379,7 @@ def export_admin_stats(
 
 # ── Database Explorer API ──
 
-@admin_router.get("/api/v1/admin/database/tables", response_model=List[DatabaseTableInfo])
+@admin_router.get("/api/v1/admin/database/tables", response_model=list[DatabaseTableInfo])
 def get_admin_database_tables(db: Session = Depends(get_db)):
     return list_whitelisted_tables(db)
 
@@ -346,9 +394,10 @@ def get_admin_database_rows(
     table_name: str,
     page: int = Query(1, ge=1),
     page_size: int = Query(50),
-    search: Optional[str] = Query(None),
-    sort_by: Optional[str] = Query(None),
+    search: str | None = Query(None),
+    sort_by: str | None = Query(None),
     sort_dir: str = Query("desc"),
+    filters: str | None = Query(None, description='JSON: [{"column","op","value"}]'),
     db: Session = Depends(get_db),
 ):
     return query_table_rows(
@@ -359,7 +408,43 @@ def get_admin_database_rows(
         search=search,
         sort_by=sort_by,
         sort_dir=sort_dir,
+        filters=filters,
     )
+
+
+@admin_router.get("/api/v1/admin/database/tables/{table_name}/export")
+def export_admin_database_table(
+    table_name: str,
+    export_format: str = Query("csv", pattern="^(csv|json)$"),
+    search: str | None = Query(None),
+    sort_by: str | None = Query(None),
+    sort_dir: str = Query("desc"),
+    filters: str | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    content = export_table(db, table_name, export_format, search, sort_by, sort_dir, filters)
+    media = "application/json" if export_format == "json" else "text/csv; charset=utf-8"
+    return StreamingResponse(
+        content,
+        media_type=media,
+        headers={"Content-Disposition": f"attachment; filename={table_name}.{export_format}"},
+    )
+
+
+@admin_router.get("/api/v1/admin/database/tables/{table_name}/rows/{record_id}")
+def get_admin_database_row(table_name: str, record_id: str, db: Session = Depends(get_db)):
+    return get_table_row(db, table_name, record_id)
+
+
+@admin_router.post("/api/v1/admin/database/tables/{table_name}/rows")
+def insert_admin_database_row(
+    table_name: str,
+    payload: DatabaseRowUpdate,
+    db: Session = Depends(get_db),
+    role: str = Depends(require_admin_write),
+):
+    record = insert_table_row(db, table_name, payload.updates, admin_user=role)
+    return {"status": "success", "record": record}
 
 
 @admin_router.patch("/api/v1/admin/database/tables/{table_name}/rows/{record_id}")
@@ -374,15 +459,31 @@ def update_admin_database_row(
     return {"status": "success", "record": updated}
 
 
+@admin_router.delete("/api/v1/admin/database/tables/{table_name}/rows/{record_id}")
+def delete_admin_database_row(
+    table_name: str,
+    record_id: str,
+    db: Session = Depends(get_db),
+    role: str = Depends(require_admin_write),
+):
+    delete_table_row(db, table_name, record_id, admin_user=role)
+    return {"status": "success"}
+
+
+@admin_router.post("/api/v1/admin/database/query")
+def run_admin_database_query(payload: DatabaseQuery, db: Session = Depends(get_db)):
+    return run_readonly_query(db, payload.sql)
+
+
 # ── Audit Log API ──
 
-@admin_router.get("/api/v1/admin/audit-log", response_model=List[AuditLogOut])
+@admin_router.get("/api/v1/admin/audit-log", response_model=list[AuditLogOut])
 def get_admin_audit_logs_api(
     page: int = Query(1, ge=1),
     page_size: int = Query(50),
-    action: Optional[str] = Query(None),
-    target_table: Optional[str] = Query(None),
-    record_id: Optional[str] = Query(None),
+    action: str | None = Query(None),
+    target_table: str | None = Query(None),
+    record_id: str | None = Query(None),
     db: Session = Depends(get_db),
 ):
     return get_audit_logs(

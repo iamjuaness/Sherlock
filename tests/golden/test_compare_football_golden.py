@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -18,13 +19,13 @@ from sqlalchemy.orm import Session
 from src.core.database import Base
 from src.core.pick_rules_engine import DEFAULT_CORRELATION_RULES
 from src.ui.api import compare as C
-from src.ui.api.compare_service import compare_football
 from src.ui.api.compare_models import (
     FootballCompareRequest,
     FootballOdds,
     FootballTeamStats,
     LeagueStats,
 )
+from src.ui.api.compare_service import compare_football
 
 GOLDEN = Path(__file__).parent / "compare_football_golden.json"
 
@@ -90,7 +91,7 @@ def _pinned_user_data(monkeypatch, tmp_path):
     monkeypatch.setattr(C, "GOVERNANCE_PATH", str(tmp_path / "governance.json"))
     monkeypatch.setattr(C, "is_market_blacklisted_for_league", lambda *a, **k: False)
     monkeypatch.setattr(C, "get_market_stake_modifier_for_league", lambda *a, **k: 1.0)
-    monkeypatch.setattr(C, "load_pick_rules_data", lambda *a, **k: ([], dict(DEFAULT_CORRELATION_RULES)))
+    monkeypatch.setattr(C, "load_correlation_rules", lambda *a, **k: dict(DEFAULT_CORRELATION_RULES))
     C.reset_calibrator_cache()
     C.reset_governance_cache()
     yield
@@ -109,6 +110,27 @@ def _run() -> dict:
     return data
 
 
+def _diffs(expected, actual, path="$"):
+    """Exact comparison, except floats: libm differs by an ulp between Windows and Linux (CI)."""
+    if isinstance(expected, dict) and isinstance(actual, dict) and expected.keys() == actual.keys():
+        for key in expected:
+            yield from _diffs(expected[key], actual[key], f"{path}.{key}")
+    elif isinstance(expected, list) and isinstance(actual, list) and len(expected) == len(actual):
+        for i, (e, a) in enumerate(zip(expected, actual, strict=True)):
+            yield from _diffs(e, a, f"{path}[{i}]")
+    elif isinstance(expected, float) and isinstance(actual, float):
+        if not math.isclose(expected, actual, rel_tol=1e-9, abs_tol=1e-12):
+            yield f"{path}: expected {expected!r}, got {actual!r}"
+    elif expected != actual:
+        yield f"{path}: expected {expected!r}, got {actual!r}"
+
+
+def test_golden_diff_tolerates_only_float_noise():
+    assert not list(_diffs({"a": [0.1 + 0.2]}, {"a": [0.3]}))
+    assert list(_diffs({"a": [0.3]}, {"a": [0.3001]}))
+    assert list(_diffs({"a": 1}, {"a": 1, "b": 2}))
+
+
 def test_compare_football_matches_golden():
     current = _run()
     if not GOLDEN.exists():
@@ -118,7 +140,8 @@ def test_compare_football_matches_golden():
         )
         pytest.skip("golden baseline written; rerun to compare")
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
-    assert current == expected
+    differences = list(_diffs(expected, current))
+    assert not differences, "\n".join(differences)
 
 
 def test_blacklist_does_not_change_which_picks_exist(monkeypatch):

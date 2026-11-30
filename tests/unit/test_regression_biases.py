@@ -4,33 +4,32 @@ Tests de regresión para evitar reintroducir los sesgos detectados históricamen
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
+
 from src.domain.market_taxonomy import (
-    line_bucket_for,
-    market_group_key,
-    normalize_market_family,
-    normalize_market_side,
-    parse_market,
     MarketFamily,
     MarketSide,
+    line_bucket_for,
+    market_group_key,
+    parse_market,
+)
+from src.models.calibration import (
+    CalibrationSample,
+    HierarchicalCalibrator,
+    family_side_bucket_key,
+    league_family_side_bucket_key,
+)
+from src.models.joint_match_distribution import (
+    derive_joint_match_probabilities,
+    guardrail_away_win_recommendation,
 )
 from src.models.segment_governance import (
     SegmentStatus,
     evaluate_segment_status,
     get_governance_multipliers,
 )
-from src.models.calibration import (
-    HierarchicalCalibrator,
-    CalibrationSample,
-    league_family_side_bucket_key,
-    family_side_bucket_key,
-)
-from src.models.joint_match_distribution import (
-    derive_joint_match_probabilities,
-    guardrail_away_win_recommendation,
-)
-from datetime import datetime, timedelta, timezone
-
 
 # ═══════════════════════════════════════════════════════════════════════════
 # 1. Primera A + Under 2.5
@@ -59,7 +58,7 @@ class TestPrimeraAUnder25:
 
     def test_hierarchy_resolves_specific_curve(self):
         """league+family+side+bucket se prioriza sobre curvas menos específicas."""
-        base_ts = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        base_ts = datetime(2026, 1, 1, tzinfo=UTC)
         samples = [
             CalibrationSample(
                 prob=0.6,

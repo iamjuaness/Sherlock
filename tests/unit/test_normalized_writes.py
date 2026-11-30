@@ -106,6 +106,7 @@ def test_result_goes_to_twin_row_with_picks_when_team_names_differ(client):
     """'Amed' (análisis con picks) vs 'Amedspor' (Watson): el resultado debe llegar a la fila con picks."""
     s = client.session()
     from datetime import datetime
+
     from src.core.domain import Sport
     d = datetime(2026, 10, 24, 11, 0)
     s.add(AnalysisHistory(sport=Sport.FOOTBALL, match_title="Samsunspor vs Amed", payload="{}", date=d,
@@ -125,6 +126,7 @@ def test_result_goes_to_twin_row_with_picks_when_team_names_differ(client):
 
 def test_result_with_event_id_also_reaches_twin_row_with_picks(client):
     from datetime import datetime
+
     from src.core.domain import Sport
     d = datetime(2026, 10, 24, 11, 0)
     s = client.session()

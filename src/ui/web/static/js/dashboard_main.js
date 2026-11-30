@@ -945,6 +945,18 @@ function renderDailyProfitChart(dailySeries) {
       ],
     },
     options: baseOptions({
+      // The whole column of a day is clickable, not only its point or bar.
+      onClick: (event, _elements, chart) => {
+        const [hit] = chart.getElementsAtEventForMode(
+          event, "index", { intersect: false }, true,
+        );
+        const date = hit && chartSeries[hit.index].date;
+        if (date && date !== "Inicio") openDayDetail(date);
+      },
+      onHover: (event) => {
+        event.native.target.style.cursor = "pointer";
+      },
+      interaction: { mode: "index", intersect: false },
       scales: {
         x: { ...catAxis, ticks: { ...axisTicks, maxTicksLimit: 14 } },
         y: {
@@ -969,6 +981,81 @@ function renderDailyProfitChart(dailySeries) {
       },
     }),
   });
+}
+
+// ── Day detail (click on the cumulative units chart) ──
+const DAY_RESULT = {
+  won: ["✅ Ganado", "sx-pos"],
+  lost: ["❌ Perdido", "sx-neg"],
+  void: ["➖ Nulo", ""],
+  pending: ["⏳ Pendiente", "sx-warn"],
+};
+
+const dayCounts = (t) =>
+  `${t.picks} picks · ${t.won} ganados · ${t.lost} perdidos` +
+  (t.void ? ` · ${t.void} nulos` : "") +
+  (t.pending ? ` · ${t.pending} pendientes` : "");
+
+let daySeq = 0;
+async function openDayDetail(date) {
+  const dialog = $("day-dialog");
+  const body = $("day-body");
+  const seq = ++daySeq;
+  setText("day-title", `Detalle del ${date.split("-").reverse().join("/")}`);
+  body.innerHTML = `<p class="sx-day__muted">Cargando…</p>`;
+  if (!dialog.open) dialog.showModal();
+
+  const params = new URLSearchParams(buildDashboardParams().all);
+  params.set("day", date);
+  params.set("category", activeCategory);
+  try {
+    const res = await fetch(`/api/v1/stats/day?${params}`);
+    if (!res.ok) throw new Error(`Error ${res.status}`);
+    const data = await res.json();
+    if (seq !== daySeq) return;
+    if (!data.leagues.length) {
+      body.innerHTML = `<p class="sx-day__muted">No hay picks publicados ese día con los filtros actuales.</p>`;
+      return;
+    }
+    const units = (v) => `<strong class="${tone(v)}">${signed(v)} u</strong>`;
+    body.innerHTML = `
+      <p>${units(data.totals.profit)} · ${data.leagues.length} ligas · ${dayCounts(data.totals)}</p>
+      ${data.leagues
+        .map(
+          (league) => `
+        <details class="sx-day__league" open>
+          <summary><span>🏆 ${esc(league.name)}</span><span class="sx-day__muted">${dayCounts(league)}</span>${units(league.profit)}</summary>
+          ${league.matches
+            .map(
+              (m) => `
+            <div class="sx-day__match">
+              <a href="/compare?load_id=${encodeURIComponent(m.id)}">${esc(m.title)}</a>
+              <span class="sx-day__muted">${esc(m.time)} · ${m.score ? `Marcador ${esc(m.score)}` : "Sin resultado"}</span>
+            </div>
+            <table class="sx-day__table">
+              ${m.picks
+                .map((p) => {
+                  const [label, cls] = DAY_RESULT[p.result];
+                  return `<tr>
+                    <td>${p.category === "underdog" ? "🐕" : "🎯"} ${esc(p.selection)}</td>
+                    <td>@${p.odds.toFixed(2)}</td>
+                    <td>${p.stake} u</td>
+                    <td class="${cls}">${label}</td>
+                    <td class="${tone(p.profit)}">${p.result === "pending" ? "-" : `${signed(p.profit)} u`}</td>
+                  </tr>`;
+                })
+                .join("")}
+            </table>`,
+            )
+            .join("")}
+        </details>`,
+        )
+        .join("")}`;
+  } catch (error) {
+    console.error(error);
+    if (seq === daySeq)
+      body.innerHTML = `<p class="sx-neg">No se pudo cargar el detalle del día.</p>`;
+  }
 }
 
 // ── Capital Simulator ──────────────────────────────────────────────

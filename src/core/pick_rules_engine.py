@@ -1,5 +1,5 @@
 """
-Motor único de reglas de picks para Sherlock.
+Familias de mercado y correlación entre picks para Sherlock.
 
 ────────────────────────────────────────────────────────────────────────
 CORRELACIÓN ENTRE PICKS: de heurística de texto a evidencia medida
@@ -24,7 +24,7 @@ que el notebook midió. Dos particularidades a tener en cuenta:
     `_NOTEBOOK_FAMILY_ALIASES` traduce de un lado al otro SOLO para la
     búsqueda en la matriz de correlación — `market_family()` en sí no
     cambia, para no romper nada que ya dependa de su valor exacto
-    (pick_rules.json, _LINE_MARKETS de StatSource, etc.).
+    (pick_rules.json, etc.).
   · Regla A (máximo 1 pick por mercado) sigue operando sobre la familia
     gruesa (`market_family()`), no sobre familia_lado: Over 2.5 y Under 2.5
     de goles deben seguir excluyéndose entre sí aunque sean "grupos"
@@ -46,30 +46,19 @@ import json
 import logging
 import os
 import re
-from dataclasses import dataclass
-from typing import Any, Callable, Optional, Union
-
-logger = logging.getLogger("sherlock.pick_rules")
-
-_OPERATORS: dict[str, Callable[[float, float], bool]] = {
-    ">=": lambda a, b: a >= b,
-    ">":  lambda a, b: a > b,
-    "<=": lambda a, b: a <= b,
-    "<":  lambda a, b: a < b,
-    "==": lambda a, b: a == b,
-}
+from typing import Any
 
 # ─────────────────────────────────────────────────────────────
 # Market family / side extraction (idéntico al de compare.py,
 # centralizado aquí para que ambos flujos usen exactamente el mismo)
 # ─────────────────────────────────────────────────────────────
-
 from src.domain.market_taxonomy import (
     normalize_market_family,
     normalize_market_side,
-    line_bucket as canonical_line_bucket,
-    market_canonical_group_key,
 )
+
+logger = logging.getLogger("sherlock.pick_rules")
+
 
 def normalize_text(text: str) -> str:
     return " ".join((text or "").strip().lower().split())
@@ -85,7 +74,7 @@ def market_side(text: str) -> str:
     return normalize_market_side(text)
 
 
-def market_line(text: str) -> Optional[float]:
+def market_line(text: str) -> float | None:
     """
     Extrae la línea numérica de la selección (ej. 2.5 de "Over 2.5 goles").
     Devuelve None si no se encuentra un valor numérico explícito.
@@ -125,173 +114,6 @@ def market_group(text: str) -> str:
 
 
 # ─────────────────────────────────────────────────────────────
-# StatSource: abstrae de dónde vienen los stats (objeto vivo o
-# dict de historial) para que get_stat() sea idéntico en ambos casos.
-# ─────────────────────────────────────────────────────────────
-
-@dataclass
-class StatSource:
-    home: dict[str, Optional[float]]
-    away: dict[str, Optional[float]]
-    odds: dict[str, Any]  # raw odds dict from payload / FootballOdds
-
-    # Mapeo único de claves de condición -> claves internas normalizadas.
-    # Si agregas una stat nueva en rules.html (STAT_OPTIONS), agrégala aquí también.
-    _BASE_KEYS = {
-        "xg_per_game", "goals_per_game", "goals_conceded_per_game",
-        "corners_per_game", "shots_per_game", "shots_on_target_per_game",
-        "yellow_cards_per_game", "possession_pct", "xga_per_game",
-    }
-
-    @classmethod
-    def from_team_stats(cls, home_obj: Any, away_obj: Any, odds_obj: Any = None) -> "StatSource":
-        """Build StatSource from live FootballTeamStats objects.
-
-        odds_obj: optional FootballOdds (or any object/dict) to expose cuotas as conditions.
-        """
-        def extract(obj: Any) -> dict[str, Optional[float]]:
-            return {
-                "xg_per_game": getattr(obj, "xg_per_game", None),
-                "xga_per_game": getattr(obj, "xga_per_game", None) or getattr(obj, "goals_conceded_per_game", None),
-                "goals_per_game": getattr(obj, "goals_per_game", None),
-                "goals_conceded_per_game": getattr(obj, "goals_conceded_per_game", None),
-                "corners_per_game": getattr(obj, "corners_per_game", None),
-                "shots_per_game": getattr(obj, "shots_per_game", None),
-                "shots_on_target_per_game": getattr(obj, "shots_on_target_per_game", None),
-                "yellow_cards_per_game": getattr(obj, "yellow_cards_per_game", None),
-                "possession_pct": getattr(obj, "possession_pct", None),
-            }
-
-        # Normalize odds_obj to a plain dict regardless of whether it's a Pydantic model or dict
-        odds_dict: dict[str, Any] = {}
-        if odds_obj is not None:
-            if hasattr(odds_obj, "model_dump"):
-                odds_dict = odds_obj.model_dump()
-            elif hasattr(odds_obj, "dict"):
-                odds_dict = odds_obj.dict()
-            elif isinstance(odds_obj, dict):
-                odds_dict = odds_obj
-
-        return cls(home=extract(home_obj), away=extract(away_obj), odds=odds_dict)
-
-    @classmethod
-    def from_payload(cls, home_payload: dict, away_payload: dict, odds_payload: dict | None = None) -> "StatSource":
-        """Build StatSource from saved payload dicts (AnalysisHistory).
-
-        odds_payload: the ``odds`` sub-dict from the stored JSON payload.
-        """
-        def extract(p: dict) -> dict[str, Optional[float]]:
-            p = p or {}
-            return {
-                "xg_per_game": p.get("xg_per_game"),
-                "xga_per_game": p.get("xga_per_game") or p.get("goals_conceded_per_game"),
-                "goals_per_game": p.get("goals_per_game"),
-                "goals_conceded_per_game": p.get("goals_conceded_per_game"),
-                "corners_per_game": p.get("corners_per_game"),
-                "shots_per_game": p.get("shots_per_game"),
-                "shots_on_target_per_game": p.get("shots_on_target_per_game"),
-                "yellow_cards_per_game": p.get("yellow_cards_per_game"),
-                "possession_pct": p.get("possession_pct"),
-            }
-        return cls(home=extract(home_payload), away=extract(away_payload), odds=odds_payload or {})
-
-    def get(self, stat_key: str) -> Optional[float]:
-        """
-        Resuelve stat_key tal como aparece en pick_rules.json / rules.html:
-          - "home_xg_per_game" / "away_xg_per_game"
-          - stats compuestas: "xg_xga_diff_max"
-          - cuotas: "odds_home", "odds_draw", "odds_away", "odds_btts_yes", "odds_btts_no",
-                    "odds_dc_1x", "odds_dc_x2", "odds_dc_12",
-                    "odds_goals_over_2.5", "odds_goals_under_2.5",
-                    "odds_corners_over_9.5", "odds_cards_under_4.5", etc.
-        """
-        if stat_key.startswith("home_"):
-            base = stat_key[len("home_"):]
-            return self.home.get(base)
-        if stat_key.startswith("away_"):
-            base = stat_key[len("away_"):]
-            return self.away.get(base)
-
-        if stat_key == "xg_xga_diff_max":
-            return self._xg_xga_diff_max()
-
-        # ── Cuotas ──────────────────────────────────────────────────────────
-        if stat_key.startswith("odds_"):
-            return self._resolve_odds(stat_key[len("odds_"):])
-
-        logger.warning("pick_rules: stat_key desconocida '%s' — condición ignorada como NO cumplida", stat_key)
-        return None
-
-    def _resolve_odds(self, key: str) -> Optional[float]:
-        """
-        Resuelve una clave de cuota (sin el prefijo 'odds_').
-
-        Claves simples directas (coinciden con campos del payload odds):
-          home, draw, away, btts_yes, btts_no, dc_1x, dc_x2, dc_12
-
-        Claves de línea dinámica con formato <mercado>_<over|under>_<linea>:
-          goals_over_2.5  → odds["goals_over_odds"]["2.5"]
-          corners_under_9.5 → odds["corners_under_odds"]["9.5"]
-          cards_over_4.5  → odds["cards_over_odds"]["4.5"]
-          shots_over_22.5 → odds["shots_over_odds"]["22.5"]
-          shots_target_over_9.5 → odds["shots_target_over_odds"]["9.5"]
-        """
-        o = self.odds or {}
-
-        # Simple scalar odds
-        _SIMPLE_MAP = {
-            "home": "home", "draw": "draw", "away": "away",
-            "btts_yes": "btts_yes", "btts_no": "btts_no",
-            "dc_1x": "dc_1x", "dc_x2": "dc_x2", "dc_12": "dc_12",
-        }
-        if key in _SIMPLE_MAP:
-            val = o.get(_SIMPLE_MAP[key])
-            return float(val) if val is not None else None
-
-        # Dynamic line odds: <market>_<over|under>_<line>
-        # Supported markets: goals, corners, cards, shots, shots_target, fouls, offsides
-        _LINE_MARKETS = [
-            "shots_target",  # must come before "shots" to avoid prefix collision
-            "goals", "corners", "cards", "shots", "fouls", "offsides",
-        ]
-        for market in _LINE_MARKETS:
-            for direction in ("over", "under"):
-                prefix = f"{market}_{direction}_"
-                if key.startswith(prefix):
-                    line_str = key[len(prefix):]
-                    odds_dict_key = f"{market}_{direction}_odds"  # e.g. "goals_over_odds"
-                    line_dict = o.get(odds_dict_key, {})
-                    if not isinstance(line_dict, dict):
-                        return None
-                    val = line_dict.get(line_str) or line_dict.get(str(float(line_str)))
-                    return float(val) if val is not None else None
-
-        logger.warning("pick_rules: clave de cuota desconocida '%s' — condición ignorada", key)
-        return None
-
-    def _xg_xga_diff_max(self) -> Optional[float]:
-        """
-        Diferencia máxima entre |xG - xGA| de ambos equipos.
-        Mide equilibrio ofensivo/defensivo: valores bajos = equipo parejo
-        (ataca y defiende similar), valores altos = equipo desbalanceado
-        (muy ofensivo o muy defensivo).
-        """
-        h_xg, h_xga = self.home.get("xg_per_game"), self.home.get("xga_per_game")
-        a_xg, a_xga = self.away.get("xg_per_game"), self.away.get("xga_per_game")
-
-        if None in (h_xg, h_xga, a_xg, a_xga):
-            logger.warning(
-                "pick_rules: xg_xga_diff_max no se pudo calcular por datos faltantes "
-                "(h_xg=%s h_xga=%s a_xg=%s a_xga=%s)", h_xg, h_xga, a_xg, a_xga
-            )
-            return None
-
-        diff_home = abs(h_xg - h_xga)
-        diff_away = abs(a_xg - a_xga)
-        return max(diff_home, diff_away)
-
-
-# ─────────────────────────────────────────────────────────────
 # Correlación basada en evidencia: carga de data/market_correlation.json
 # ─────────────────────────────────────────────────────────────
 
@@ -326,7 +148,7 @@ DEFAULT_CORRELATION_RULES: dict[str, Any] = {
 
 _correlation_matrix_cache: dict[str, tuple[float, dict[tuple[str, str], float]]] = {}
 
-def _resolve_data_path(relative_or_abs_path: Optional[str]) -> str:
+def _resolve_data_path(relative_or_abs_path: str | None) -> str:
     if relative_or_abs_path and os.path.isabs(relative_or_abs_path) and os.path.exists(relative_or_abs_path):
         return relative_or_abs_path
 
@@ -346,7 +168,7 @@ def _resolve_data_path(relative_or_abs_path: Optional[str]) -> str:
     return os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "market_correlation.json"))
 
 
-def load_market_correlation_matrix(path: Optional[str] = None) -> dict[tuple[str, str], float]:
+def load_market_correlation_matrix(path: str | None = None) -> dict[tuple[str, str], float]:
     resolved_path = _resolve_data_path(path)
     cache_key = resolved_path
 
@@ -365,7 +187,7 @@ def load_market_correlation_matrix(path: Optional[str] = None) -> dict[tuple[str
     matrix: dict[tuple[str, str], float] = {}
     if os.path.exists(resolved_path):
         try:
-            with open(resolved_path, "r", encoding="utf-8") as f:
+            with open(resolved_path, encoding="utf-8") as f:
                 data = json.load(f)
             for pair in data.get("pairs", []):
                 rho = pair.get("rho")
@@ -392,7 +214,7 @@ def clear_correlation_matrix_cache() -> None:
     _correlation_matrix_cache.clear()
 
 
-def market_correlation_rho(group_a: str, group_b: str, matrix: dict[tuple[str, str], float]) -> Optional[float]:
+def market_correlation_rho(group_a: str, group_b: str, matrix: dict[tuple[str, str], float]) -> float | None:
     if group_a == group_b:
         return 1.0
     return matrix.get((group_a, group_b))
@@ -407,7 +229,7 @@ def classify_correlation_severity(
     fallback_exclusive_groups: list[list[str]],
     block_above_abs_rho: float = 0.3,
     penalize_above_abs_rho: float = 0.2,
-) -> tuple[str, Optional[float]]:
+) -> tuple[str, float | None]:
     rho = market_correlation_rho(group_a, group_b, matrix)
 
     if rho is not None:
@@ -428,54 +250,35 @@ def classify_correlation_severity(
 
 
 
-_PICK_RULES_CACHE: dict = {}
+_CORRELATION_CACHE: dict = {}
 
 
-def load_pick_rules_data(rules_path: Optional[str] = None) -> tuple[list[dict], dict]:
+def load_correlation_rules(rules_path: str | None = None) -> dict:
+    """``correlation_rules`` de data/pick_rules.json sobre los valores por defecto.
+
+    Cacheado por (ruta, mtime): se llama una vez por partido.
     """
-    Carga el archivo pick_rules.json y devuelve tuple (rules_list, correlation_rules_dict).
-    Soporta formato antiguo (lista de reglas) y formato nuevo (objeto con "rules" y "correlation_rules").
-    Cacheado por (ruta, mtime): se llamaba una vez por pick leyendo el JSON del disco.
-    """
-    import os
-
     if rules_path is None:
         rules_path = os.path.join(os.path.dirname(__file__), "..", "..", "data", "pick_rules.json")
 
     try:
         mtime = os.stat(rules_path).st_mtime_ns
     except OSError:
-        mtime = None
+        return dict(DEFAULT_CORRELATION_RULES)
     key = (os.path.abspath(rules_path), mtime)
-    hit = _PICK_RULES_CACHE.get(key)
+    hit = _CORRELATION_CACHE.get(key)
     if hit is None:
-        _PICK_RULES_CACHE.clear()
-        hit = _PICK_RULES_CACHE[key] = _read_pick_rules(rules_path)
-    return list(hit[0]), dict(hit[1])
-
-
-def _read_pick_rules(rules_path: str) -> tuple[list[dict], dict]:
-    import os
-    import json
-
-    rules_list: list[dict] = []
-    correlation_rules: dict = dict(DEFAULT_CORRELATION_RULES)
-
-    if os.path.exists(rules_path):
+        hit = dict(DEFAULT_CORRELATION_RULES)
         try:
-            with open(rules_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, list):
-                    rules_list = data
-                elif isinstance(data, dict):
-                    rules_list = data.get("rules", [])
-                    corr = data.get("correlation_rules")
-                    if isinstance(corr, dict):
-                        correlation_rules.update(corr)
+            with open(rules_path, encoding="utf-8") as f:
+                corr = json.load(f).get("correlation_rules")
+            if isinstance(corr, dict):
+                hit.update(corr)
         except Exception as e:
-            logger.error("Error loading pick rules from %s: %s", rules_path, e)
-
-    return rules_list, correlation_rules
+            logger.error("Error loading correlation rules from %s: %s", rules_path, e)
+        _CORRELATION_CACHE.clear()
+        _CORRELATION_CACHE[key] = hit
+    return dict(hit)
 
 
 def _risk_imports():
@@ -487,7 +290,7 @@ def _risk_imports():
 
 def resolve_match_picks_correlation(
     candidates: list[Any],
-    correlation_rules: Optional[dict] = None,
+    correlation_rules: dict | None = None,
 ) -> list[Any]:
     """
     Filtra picks correlacionados en un mismo evento resolviendo conflictos por correlación.
@@ -498,7 +301,7 @@ def resolve_match_picks_correlation(
         return candidates
 
     if correlation_rules is None:
-        _, correlation_rules = load_pick_rules_data()
+        correlation_rules = load_correlation_rules()
 
     BlockReason, is_hard_blocked, record_hard_block, load_risk_limits = _risk_imports()
 
@@ -563,7 +366,7 @@ def resolve_match_picks_correlation(
     valid_picks.sort(key=pick_merit_score, reverse=True)
 
     selected_families: set[str] = set()
-    selected_items: list[tuple[str, str, str, Optional[float]]] = []  # (family, group, side, line)
+    selected_items: list[tuple[str, str, str, float | None]] = []  # (family, group, side, line)
     accepted_picks: list[Any] = []
     current_stake: float = 0.0
 
@@ -577,7 +380,7 @@ def resolve_match_picks_correlation(
 
         # Regla A: Misma línea, lado opuesto o duplicidad en la misma familia
         is_same_line_opposite = False
-        for sfam, sgrp, sside, sline in selected_items:
+        for sfam, _sgrp, sside, sline in selected_items:
             if family == sfam:
                 if line is not None and sline is not None and line == sline:
                     opposite_pairs = {
@@ -601,10 +404,10 @@ def resolve_match_picks_correlation(
         is_excluded = False
         excluded_reason = ""
         applied_penalty = False
-        worst_penalize_rho: Optional[float] = None
+        worst_penalize_rho: float | None = None
         worst_penalize_group = ""
 
-        for sfam, sgrp, sside, sline in selected_items:
+        for sfam, sgrp, _sside, _sline in selected_items:
             severity, rho = classify_correlation_severity(
                 group,
                 sgrp,
@@ -669,129 +472,3 @@ def resolve_match_picks_correlation(
         current_stake += stake
 
     return candidates
-
-
-# ─────────────────────────────────────────────────────────────
-# Evaluador principal
-# ─────────────────────────────────────────────────────────────
-
-def evaluate_pick_rules(
-    selection: str | list[Any],
-    stats: Optional[StatSource] = None,
-    rules: Union[list[dict], dict, None] = None,
-) -> Any:
-    """
-    Devuelve (is_blocked, reason) si selection es una string.
-    Si selection es una lista de picks de un partido, evalúa cada pick contra reglas
-    y luego aplica resolve_match_picks_correlation.
-
-    rules: puede ser una lista de reglas o un dict con {"rules": [...], "correlation_rules": {...}}.
-    """
-    rules_list: list[dict] = []
-    correlation_rules: dict = dict(DEFAULT_CORRELATION_RULES)
-
-    if isinstance(rules, dict):
-        rules_list = rules.get("rules", [])
-        corr = rules.get("correlation_rules")
-        if isinstance(corr, dict):
-            correlation_rules.update(corr)
-    elif isinstance(rules, list):
-        rules_list = rules
-
-    # Caso 1: Se proporciona una lista completa de picks del partido
-    if isinstance(selection, list):
-        BlockReason, is_hard_blocked, record_hard_block, _ = _risk_imports()
-        if stats is not None:
-            # Evaluar reglas estadísticas a nivel individual
-            for pick in selection:
-                sel_text = getattr(pick, "selection", None) if not isinstance(pick, dict) else pick.get("selection")
-                if sel_text:
-                    try:
-                        blocked, reason = evaluate_pick_rules(sel_text, stats, rules_list)
-                    except Exception as err:
-                        logger.error("pick_rules: error evaluando pick '%s': %s (fail-closed)", sel_text, err)
-                        blocked, reason = True, f"Error evaluando reglas: {err}"
-                    if blocked:
-                        record_hard_block(pick, BlockReason.RULE_BLOCKED, detail=reason)
-        # Aplicar resolución de correlaciones entre picks del partido
-        return resolve_match_picks_correlation(selection, correlation_rules=correlation_rules)
-
-    # Caso 2: Evaluación individual de una string de selección
-    if not isinstance(rules_list, list) or not stats:
-        return False, None
-
-    try:
-        family = market_family(selection)
-        side = market_side(selection)
-
-        for rule in rules_list:
-            if not rule.get("enabled", False):
-                continue
-
-            rule_family = rule.get("market_family", "")
-            rule_side = rule.get("market_side", "")
-
-            if rule_family and rule_family != family:
-                continue
-            if rule_side and rule_side != side:
-                continue
-
-            for cond in rule.get("conditions", []):
-                stat_key = cond.get("stat")
-                operator = cond.get("operator")
-                expected = cond.get("value")
-
-                if not stat_key:
-                    logger.warning("pick_rules: condición sin clave 'stat' en regla '%s' — ignorada", rule.get("id"))
-                    continue
-
-                if operator not in _OPERATORS:
-                    logger.error(
-                        "pick_rules: operador inválido '%s' en regla '%s' — bloqueando por seguridad",
-                        operator, rule.get("id"),
-                    )
-                    return True, f"Regla '{rule.get('name')}': operador inválido '{operator}'"
-
-                actual = stats.get(stat_key)
-
-                if actual is None:
-                    # Si la clave es totalmente desconocida (no soportada por StatSource), no bloqueamos todo el universo indiscriminadamente
-                    # sino que se ignora la condición no mapeada. Si es una stat válida pero faltan datos en el partido, se bloquea por fail-closed.
-                    is_known = (
-                        stat_key.startswith("home_") or stat_key.startswith("away_")
-                        or stat_key.startswith("odds_") or stat_key == "xg_xga_diff_max"
-                    )
-                    if not is_known:
-                        logger.warning("pick_rules: stat_key desconocida '%s' — omitiendo condición", stat_key)
-                        continue
-
-                    logger.warning(
-                        "pick_rules: no se pudo resolver '%s' para selección '%s' (regla '%s') — "
-                        "bloqueando pick por datos insuficientes",
-                        stat_key, selection, rule.get("id"),
-                    )
-                    return True, f"Regla '{rule.get('name')}': falta stat '{stat_key}'"
-
-                try:
-                    condition_met = _OPERATORS[operator](actual, expected)
-                except (TypeError, ValueError) as exc:
-                    logger.error(
-                        "pick_rules: error comparando '%s' %s %s (regla '%s'): %s",
-                        stat_key, operator, expected, rule.get("id"), exc,
-                    )
-                    return True, f"Regla '{rule.get('name')}': error evaluando '{stat_key}'"
-
-                if not condition_met:
-                    reason = cond.get("label") or f"{stat_key} {operator} {expected}"
-                    logger.info(
-                        "pick_rules: pick '%s' BLOQUEADO por regla '%s' — condición no cumplida: %s "
-                        "(valor real=%s)",
-                        selection, rule.get("id"), reason, actual,
-                    )
-                    return True, f"Regla '{rule.get('name')}': {reason} (valor real: {actual})"
-
-        return False, None
-    except Exception as exc:
-        logger.error("pick_rules: excepción inesperada evaluando '%s': %s — fail-closed", selection, exc)
-        return True, f"Error inesperado en motor de reglas: {exc}"
-
