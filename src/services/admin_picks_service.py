@@ -282,6 +282,8 @@ def _extract_picks_from_analysis(
         synthetic_id = p.get("pick_id") or f"{ah.id}_{idx}"
         predicted_at_utc = p.get("predicted_at_utc") or (ah.date.isoformat() if ah.date else None)
         model_prob_raw = float(p.get("model_prob_raw") or model_prob)
+        if model_prob_raw > 1.0:  # compare.py la persiste en porcentaje
+            model_prob_raw /= 100.0
         cal_version = str(p.get("calibration_version") or "unverified")
 
         extracted.append({
@@ -897,10 +899,14 @@ def run_counterfactual_analysis(
     original (model_prob_raw) de los picks sin modificar la base de datos.
 
     Separa explícitamente el ROI realizado del ROI contrafactual/hipotético.
+    Las probabilidades van en fracción (0-1). Se mantienen los mismos picks y
+    stakes, así que el ROI simulado coincide con el realizado: no se vuelve a
+    decidir qué apostar con la curva nueva. ``filters`` son los de ``query_picks``.
     """
     from src.ui.api.compare import _market_family, _calibration_side, _calibration_line_bucket
 
-    all_picks, meta = get_all_picks(db, page=1, page_size=10000, filters=filters or {})
+    # shortcut: un solo bloque de 10.000 análisis; paginar si el historial lo supera.
+    all_picks, _ = query_picks(db, page=1, page_size=10000, **(filters or {}))
     simulated_picks = []
 
     real_total_stake = 0.0
@@ -908,9 +914,9 @@ def run_counterfactual_analysis(
     sim_total_stake = 0.0
     sim_total_profit = 0.0
 
-    for item in all_picks:
+    for pick in all_picks:
+        item = pick.model_dump()
         raw_prob = item.get("model_prob_raw") or item.get("model_prob") or 0.0
-        odds = item.get("odds") or 1.0
         sel = item.get("selection") or ""
         family = _market_family(sel)
         side = _calibration_side(sel, family)
@@ -924,8 +930,6 @@ def run_counterfactual_analysis(
             line_bucket=line,
             league=league,
         )
-        if sim_prob is not None and sim_prob <= 1.0:
-            sim_prob = sim_prob * 100.0
 
         status = item.get("status")
         real_stake = item.get("stake") or 0.0
@@ -935,10 +939,7 @@ def run_counterfactual_analysis(
             real_total_stake += real_stake
             real_total_profit += real_profit
             sim_total_stake += real_stake
-            if status == "won":
-                sim_total_profit += real_stake * (odds - 1.0)
-            elif status == "lost":
-                sim_total_profit -= real_stake
+            sim_total_profit += real_profit  # misma apuesta: incluye medias ganancias y nulos
 
         sim_item = dict(item)
         sim_item["original_calibrated_prob"] = item.get("calibrated_prob")

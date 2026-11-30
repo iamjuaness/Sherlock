@@ -119,3 +119,13 @@ def test_compare_football_matches_golden():
         pytest.skip("golden baseline written; rerun to compare")
     expected = json.loads(GOLDEN.read_text(encoding="utf-8"))
     assert current == expected
+
+
+def test_blacklist_does_not_change_which_picks_exist(monkeypatch):
+    """La línea elegida por mercado no puede depender de la blacklist (oscilaba entre recálculos)."""
+    def picks():
+        return {v["selection"]: v["display_score"] for v in _run()["values"]}
+
+    free = picks()
+    monkeypatch.setattr(C, "is_market_blacklisted_for_league", lambda *a, **k: True)
+    assert picks() == free

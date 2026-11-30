@@ -1435,6 +1435,9 @@ def _value_indicator(
         if bm:
             v.bookmaker = str(bm)
 
+    # Desempata la elección de línea: no puede depender de la blacklist.
+    v.display_score = _calculate_display_score(v)
+
     # ── Blacklist de liga: bloqueo duro ──────────────────────────────────
     if league_name and is_market_blacklisted_for_league(league_name, sel):
         block_pick(v, BlockReason.BLACKLISTED)
@@ -1443,7 +1446,6 @@ def _value_indicator(
         v.quality_score = score_pick_quality(v)
         evaluate_pick_eligibility(v)
         v.is_value = is_value_pick(v) and v.is_publishable
-        v.display_score = _calculate_display_score(v)
         v.is_underdog = is_underdog_pick(v)
 
     # ── Gobernanza de segmento: bloqueo duro si BLOCKED ──────────────────
@@ -1454,7 +1456,8 @@ def _value_indicator(
         logger.debug("Gobernanza: pick '%s' bloqueado por segmento '%s'.", sel, seg_key)
 
     # ── Reglas estadísticas: bloqueo duro ────────────────────────────────
-    if not v.is_blacklisted and h is not None and a is not None:
+    # También en picks en blacklist: si la regla de liga se levanta, este bloqueo sigue.
+    if h is not None and a is not None:
         if is_pick_blocked_by_rules(sel, h, a, odds_obj):
             block_pick(v, BlockReason.RULE_BLOCKED)
 
@@ -1730,6 +1733,27 @@ def _load_league_penalties(data_path: str):
     return hit[1]
 
 
+_LEAGUE_RULES_CACHE: dict = {}
+
+
+def _load_league_rules(data_path: str, league_name: str) -> list[dict]:
+    """Reglas de una liga. El índice evita normalizar todas las reglas en cada pick."""
+    penalties = _load_league_penalties(data_path)
+    if not isinstance(penalties, list):
+        return []
+    hit = _LEAGUE_RULES_CACHE.get(data_path)
+    if hit is None or hit[0] is not penalties:
+        index: dict[str, list[dict]] = {}
+        for rule in penalties:
+            if isinstance(rule, dict):
+                key = _normalize_text(str(rule.get("league") or ""))
+                if key:
+                    index.setdefault(key, []).append(rule)
+        hit = (penalties, index)
+        _LEAGUE_RULES_CACHE[data_path] = hit
+    return hit[1].get(_normalize_text(str(league_name or "")), [])
+
+
 def is_market_blacklisted_for_league(
     league_name: str,
     selection: str,
@@ -1804,9 +1828,9 @@ def is_market_blacklisted_for_league(
         if not os.path.exists(data_path):
             return False
 
-        penalties = _load_league_penalties(data_path)
+        rules = _load_league_rules(data_path, league_name)
 
-        if not penalties or not isinstance(penalties, list):
+        if not rules:
             return False
 
         family = str(
@@ -1822,27 +1846,9 @@ def is_market_blacklisted_for_league(
         if pick_line is None:
             pick_line = normalize_line(_market_line(selection))
 
-        requested_league = str(league_name or "").strip()
         requested_category = normalize_category(category)
 
-        for rule in penalties:
-            if not isinstance(rule, dict):
-                continue
-
-            rule_league = str(rule.get("league") or "").strip()
-
-            if not rule_league:
-                continue
-
-            match_league = (
-                rule_league.lower() == requested_league.lower()
-                or _normalize_text(rule_league)
-                == _normalize_text(requested_league)
-            )
-
-            if not match_league:
-                continue
-
+        for rule in rules:
             rule_family = str(
                 rule.get("market_family") or ""
             ).strip().lower().replace(" ", "_")
@@ -1912,47 +1918,45 @@ def get_market_stake_modifier_for_league(league_name: str, selection: str, categ
         data_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "data", "league_penalties.json")
         if not os.path.exists(data_path):
             return 1.0
-        penalties = _load_league_penalties(data_path)
+        rules = _load_league_rules(data_path, league_name)
 
-        if not penalties or not isinstance(penalties, list):
+        if not rules:
             return 1.0
 
         family = _market_family(selection)
         side = _market_side(selection)
 
-        for rule in penalties:
-            rule_league = (rule.get("league") or "").strip()
-            if rule_league and (rule_league.lower() == (league_name or "").strip().lower() or _normalize_text(rule_league) == _normalize_text(league_name)):
-                rule_family = rule.get("market_family", "").strip().lower().replace(" ", "_")
-                rule_side = rule.get("market_side", "").strip().lower().replace(" ", "_")
+        for rule in rules:
+            rule_family = rule.get("market_family", "").strip().lower().replace(" ", "_")
+            rule_side = rule.get("market_side", "").strip().lower().replace(" ", "_")
 
-                match_family = not rule_family or rule_family == family.lower()
-                match_side = not rule_side or rule_side == side.lower()
+            match_family = not rule_family or rule_family == family.lower()
+            match_side = not rule_side or rule_side == side.lower()
 
-                if match_family and match_side:
-                    rule_cat = rule.get("category")
-                    
-                    def normalize_cat(c: str | None) -> str | None:
-                        if not c:
-                            return None
-                        c_lower = c.strip().lower()
-                        if c_lower in {"profesional", "publishable"}:
-                            return "profesional"
-                        return c_lower
+            if match_family and match_side:
+                rule_cat = rule.get("category")
+                
+                def normalize_cat(c: str | None) -> str | None:
+                    if not c:
+                        return None
+                    c_lower = c.strip().lower()
+                    if c_lower in {"profesional", "publishable"}:
+                        return "profesional"
+                    return c_lower
 
-                    norm_rule_cat = normalize_cat(rule_cat)
-                    norm_requested_cat = normalize_cat(category)
+                norm_rule_cat = normalize_cat(rule_cat)
+                norm_requested_cat = normalize_cat(category)
 
-                    match_category = True
-                    if norm_rule_cat is not None:
-                        match_category = (norm_rule_cat == norm_requested_cat)
+                match_category = True
+                if norm_rule_cat is not None:
+                    match_category = (norm_rule_cat == norm_requested_cat)
 
-                    if match_category:
-                        if "stake_modifier" in rule:
-                            try:
-                                return float(rule["stake_modifier"])
-                            except (TypeError, ValueError):
-                                return 1.0
+                if match_category:
+                    if "stake_modifier" in rule:
+                        try:
+                            return float(rule["stake_modifier"])
+                        except (TypeError, ValueError):
+                            return 1.0
 
         return 1.0
     except Exception:

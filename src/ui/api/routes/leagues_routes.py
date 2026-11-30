@@ -12,6 +12,12 @@ from src.ui.api.schemas import (
 )
 import os
 
+from src.ui.api.auto_blacklist import (
+    MIN_ADVANTAGE_PP,
+    MIN_PICKS,
+    find_unprofitable_markets,
+    merge_rules,
+)
 from src.ui.api.routes.analysis_routes import apply_blacklist
 from src.ui.api.shared import (
     BlacklistMarketRequest,
@@ -398,6 +404,79 @@ def segment_governance_batch_action(
         raise HTTPException(status_code=500, detail=f"Error en gobernanza de segmento en lote: {e}")
 
 
+_PENALTIES_PATH = os.path.join(_API_DIR, "..", "..", "..", "data", "league_penalties.json")
+
+
+def _read_penalties(path: str) -> list:
+    # Si el archivo existe pero no se puede leer, abortar: seguir con []
+    # sobrescribiría todas las reglas previas y apply_blacklist las desbloquearía.
+    if not os.path.exists(path):
+        return []
+    with open(path, "r", encoding="utf-8") as f:
+        raw_content = f.read().strip()
+    if not raw_content:
+        return []
+    loaded = json.loads(raw_content)
+    if not isinstance(loaded, list):
+        raise ValueError("league_penalties.json no contiene una lista")
+    return loaded
+
+
+def _write_penalties(path: str, entries: list) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp_path = path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(entries, f, indent=2, ensure_ascii=False)
+    os.replace(tmp_path, path)  # escritura atómica
+
+
+@router.post("/api/v1/leagues/auto-blacklist", tags=["Leagues"])
+def auto_blacklist(
+    dry_run: bool = Query(False),
+    min_picks: int = Query(MIN_PICKS, ge=1),
+    min_advantage: float = Query(MIN_ADVANTAGE_PP),
+    db: Session = Depends(get_db),
+):
+    """
+    Recalcula las reglas automáticas de blacklist de todas las ligas y las aplica
+    al historial. Con ``dry_run`` solo informa de lo que cambiaría.
+    """
+    try:
+        entries = _read_penalties(_PENALTIES_PATH)
+        history = db.query(AnalysisHistory).filter(AnalysisHistory.picks_calculados != None).all()
+        computed = find_unprofitable_markets(history, min_picks, min_advantage)
+        merged = merge_rules(entries, computed)
+
+        auto_new = [r for r in merged if isinstance(r, dict) and r.get("auto")]
+        auto_old = [r for r in entries if isinstance(r, dict) and r.get("auto")]
+        ident = lambda r: (r.get("league"), r.get("market_family"), r.get("market_side"), r.get("line"))
+        new_keys, old_keys = {ident(r) for r in auto_new}, {ident(r) for r in auto_old}
+        summary = {
+            "status": "ok",
+            "dry_run": dry_run,
+            "auto_rules": len(auto_new),
+            "manual_rules": len(merged) - len(auto_new),
+            "added": [r for r in auto_new if ident(r) not in old_keys],
+            "removed": [r for r in auto_old if ident(r) not in new_keys],
+        }
+        if dry_run:
+            return summary
+
+        _write_penalties(_PENALTIES_PATH, merged)
+        res = apply_blacklist(db=db)
+        summary["message"] = (
+            f"Blacklist automática: {len(summary['added'])} reglas nuevas, "
+            f"{len(summary['removed'])} retiradas, {len(auto_new)} automáticas en total. "
+            f"{res.get('message', '')}"
+        )
+        return summary
+    except Exception as exc:
+        import traceback
+
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Error en la blacklist automática: {exc}")
+
+
 @router.post("/api/v1/leagues/blacklist-markets", tags=["Leagues"])
 def blacklist_markets_batch(
     req: BlacklistMarketsBatchRequest,
@@ -415,8 +494,6 @@ def blacklist_markets_batch(
     ]
     Garantiza compatibilidad total con is_market_blacklisted_for_league y apply_blacklist.
     """
-    import json
-    import os
     import re
     import traceback
     from fastapi import HTTPException
@@ -427,28 +504,10 @@ def blacklist_markets_batch(
         _market_line,
     )
 
-    penalties_path = os.path.join(
-        _API_DIR,
-        "..",
-        "..",
-        "..",
-        "data",
-        "league_penalties.json",
-    )
+    penalties_path = _PENALTIES_PATH
 
     try:
-        entries: list = []
-        if os.path.exists(penalties_path):
-            # Si el archivo existe pero no se puede leer, abortar: seguir con []
-            # sobrescribiría todas las reglas previas y apply_blacklist las desbloquearía.
-            with open(penalties_path, "r", encoding="utf-8") as f:
-                raw_content = f.read().strip()
-            if raw_content:
-                loaded = json.loads(raw_content)
-                if not isinstance(loaded, list):
-                    raise ValueError("league_penalties.json no contiene una lista")
-                entries = loaded
-
+        entries = _read_penalties(penalties_path)
         added_count = 0
 
         for market_str in req.markets:
@@ -517,24 +576,23 @@ def blacklist_markets_batch(
             }
 
             # Evitar reglas duplicadas
-            already_exists = any(
-                r.get("league") == new_rule["league"]
+            duplicates = [
+                r
+                for r in entries
+                if isinstance(r, dict)
+                and r.get("league") == new_rule["league"]
                 and r.get("market_family") == new_rule["market_family"]
                 and r.get("market_side") == new_rule["market_side"]
                 and r.get("line") == new_rule["line"]
-                for r in entries
-                if isinstance(r, dict)
-            )
+            ]
 
-            if not already_exists:
+            for r in duplicates:
+                r.pop("auto", None)  # bloqueada a mano: la blacklist automática ya no la quita
+            if not duplicates:
                 entries.append(new_rule)
                 added_count += 1
 
-        os.makedirs(os.path.dirname(penalties_path), exist_ok=True)
-        tmp_path = penalties_path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(entries, f, indent=2, ensure_ascii=False)
-        os.replace(tmp_path, penalties_path)  # escritura atómica
+        _write_penalties(penalties_path, entries)
 
         # Aplicar blacklist automáticamente al historial
         res = apply_blacklist(db=db)

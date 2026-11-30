@@ -1,0 +1,18 @@
+{
+  "season_id": 88503,
+  "competition": "Primera A",
+  "total_sofascore": 404,
+  "total_db": 405,
+  "total_sofascore_all": 466,
+  "db_with_result": 405,
+  "db_without_result": 0,
+  "pending_not_due": null,
+  "missing_in_db": [
+    17597996,
+    15647961
+  ],
+  "extra_in_db": [
+    "16390766",
+    "16390815"
+  ]
+}

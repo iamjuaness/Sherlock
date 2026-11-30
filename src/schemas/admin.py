@@ -146,6 +146,7 @@ class PickItemOut(BaseModel):
     status: str               # pending, won, lost, push, void, cancelled
     odds: float
     model_prob: float
+    model_prob_raw: Optional[float] = None
     calibrated_prob: Optional[float] = None
     implied_prob: float
     edge: float

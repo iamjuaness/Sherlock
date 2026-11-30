@@ -135,19 +135,39 @@ class TestCalibrationTemporalTraceability(unittest.TestCase):
         self.assertEqual(snapshot["calibration_version"], "v1")
 
     def test_05_counterfactual_analysis_applies_new_curve_without_db_write(self):
+        import json
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import Session
+        from src.core.database import Base
+        from src.core.domain import AnalysisHistory
         from src.services.admin_picks_service import run_counterfactual_analysis
+
         class DummyCalibrator:
             version = "sim_v10"
             def apply(self, prob, **kwargs):
                 return prob * 0.9
 
-        class DummyDB:
-            pass
+        pick = {"selection": "Local", "odds": 2.0, "model_prob": 55.0, "model_prob_raw": 60.0,
+                "calibrated_prob": 55.0, "stake_units": 1.5, "is_publishable": True}
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        with Session(engine) as db:
+            row = AnalysisHistory(
+                sport="football", date=datetime(2025, 1, 1), match_title="A vs B", payload="{}",
+                competition="Liga X", picks_calculados=json.dumps([pick]),
+                final_score_home=2, final_score_away=0,
+            )
+            db.add(row)
+            db.commit()
+            out = run_counterfactual_analysis(db, DummyCalibrator())
+            self.assertEqual(json.loads(db.get(AnalysisHistory, row.id).picks_calculados), [pick])
 
-        # La función de simulación procesa sin escribir en BD
-        # Probamos el calibrador directamente
-        sim = DummyCalibrator()
-        self.assertAlmostEqual(sim.apply(0.60), 0.54)
+        self.assertEqual(out["total_picks"], 1)
+        self.assertAlmostEqual(out["simulated_picks"][0]["simulated_calibrated_prob"], 0.54)
+        self.assertAlmostEqual(out["simulated_picks"][0]["original_calibrated_prob"], 0.55)
+        expected = {"total_stake": 1.5, "total_profit": 1.5, "roi_pct": 100.0}
+        self.assertEqual(out["realized_metrics"], expected)
+        self.assertEqual(out["simulated_metrics"], expected)
 
     def test_06_unverifiable_picks_treated_as_unverified(self):
         version = get_calibration_version_for_timestamp(None)

@@ -1542,6 +1542,51 @@ async function toggleMatchProfitability(matchId, countInProfitability) {
   }
 }
 
+async function runAutoBlacklist() {
+  const btn = document.getElementById("btn-auto-blacklist");
+  const post = async (dryRun) => {
+    const res = await fetch(`/api/v1/leagues/auto-blacklist?dry_run=${dryRun}`, {
+      method: "POST",
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.statusText);
+    return data;
+  };
+  const describe = (r) =>
+    `${r.league}: ${r.market_family} ${r.market_side} ${r.line ?? ""} (${r.n_picks} picks, ROI ${r.roi}%)`;
+
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ Calculando… (hasta 1 min)";
+  try {
+    const plan = await post(true);
+    if (!plan.added.length && !plan.removed.length) {
+      alert(`Sin cambios: ${plan.auto_rules} reglas automáticas ya están al día.`);
+      return;
+    }
+    const sample = plan.added.slice(0, 10).map(describe).join("\n");
+    const more = plan.added.length > 10 ? `\n… y ${plan.added.length - 10} más` : "";
+    if (
+      !confirm(
+        `Reglas nuevas: ${plan.added.length}\nReglas automáticas retiradas: ${plan.removed.length}\n` +
+          `Reglas manuales (no se tocan): ${plan.manual_rules}\n\n${sample}${more}\n\n` +
+          `Se aplicará también al historial. ¿Continuar?`,
+      )
+    ) {
+      return;
+    }
+    btn.textContent = "⏳ Aplicando al historial…";
+    alert((await post(false)).message);
+    await fetchLeagues();
+  } catch (err) {
+    console.error("Error en blacklist automática:", err);
+    alert("Error en la blacklist automática: " + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
+
 async function addMarketToBlacklist(marketName) {
   if (!activeLeague) return;
   if (

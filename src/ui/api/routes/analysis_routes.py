@@ -1982,7 +1982,7 @@ def apply_blacklist(db: Session = Depends(get_db)):
         _calculate_display_score,
         _frontend_style_strategic_score,
     )
-    from src.ui.api.compare_models import ValueIndicator
+    from src.ui.api.auto_blacklist import unblacklisted_indicator
     from src.domain.eligibility import is_hard_blocked, record_hard_block
     import json
 
@@ -2034,31 +2034,9 @@ def apply_blacklist(db: Session = Depends(get_db)):
                         pick["strategic_score"] = -1
                         pick["is_underdog"] = False
                     else:
-                        pick["eligibility_hard_blocks"] = [
-                            r for r in pick.get("eligibility_hard_blocks") or [] if r != "blacklisted"
-                        ]
-                        v = ValueIndicator(
-                            selection=sel,
-                            odds=pick.get("odds"),
-                            model_prob=pick.get("model_prob", 0.0),
-                            calibrated_prob=pick.get("calibrated_prob"),
-                            edge_ev=pick.get("edge_ev", 0.0),
-                            data_quality_score=pick.get("data_quality_score"),
-                            sample_size_weight=pick.get("sample_size_weight"),
-                            stake_units=pick.get("stake_units"),
-                            empirical_hit_rate=pick.get("empirical_hit_rate"),
-                            home_hit_rate=pick.get("home_hit_rate"),
-                            away_hit_rate=pick.get("away_hit_rate"),
-                            hit_rate_samples=pick.get("hit_rate_samples", 0),
-                            h2h_hit_rate=pick.get("h2h_hit_rate"),
-                            h2h_raw_hit_rate=pick.get("h2h_raw_hit_rate"),
-                            h2h_samples=pick.get("h2h_samples", 0) or 0,
-                            h2h_hits=pick.get("h2h_hits"),
-                            is_rule_blocked=pick.get("is_rule_blocked", False),
-                            correlation_blocked=pick.get("correlation_blocked", False),
-                            is_blacklisted=False,
-                        )
+                        v = unblacklisted_indicator(pick)
                         pick["is_publishable"] = is_publishable_pick(v)
+                        pick["eligibility_hard_blocks"] = v.eligibility_hard_blocks
                         pick["is_value"] = is_value_pick(v)
                         pick["quality_score"] = score_pick_quality(v)
                         pick["display_score"] = _calculate_display_score(v)
